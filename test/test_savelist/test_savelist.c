@@ -22,8 +22,11 @@ static float val(uint32_t i) { return 1.0f + (float)i * 0.25f; }
 
 static void add_n(uint32_t n)
 {
-    for (uint32_t i = 0; i < n; i++)
-        TEST_ASSERT_EQUAL_INT((int)(save_count(&s) + 1), save_add(&s, val(i), (uint8_t)(i % 11), (uint8_t)(i & 7), 1000 + i));
+    for (uint32_t i = 0; i < n; i++) {
+        /* Count first: the order a call's arguments are evaluated in is unspecified. */
+        int want = (int)(save_count(&s) + 1);
+        TEST_ASSERT_EQUAL_INT(want, save_add(&s, val(i), (uint8_t)(i % 11), (uint8_t)(i & 7), 1000 + i));
+    }
 }
 
 static void expect_entry(uint32_t i, uint32_t k)
