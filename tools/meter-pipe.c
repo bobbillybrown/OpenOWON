@@ -5,6 +5,7 @@
  * The simulated input wanders slowly (a light-dependent resistor on ohms,
  * a drifting voltage on DC V) so plots have something to show.
  */
+#define _POSIX_C_SOURCE 200809L   /* nanosleep under -std=c11 on glibc */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
