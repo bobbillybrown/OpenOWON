@@ -64,13 +64,15 @@ static app_t app;
 
 /* ---- log: RTT always, the serial port too in xdm1241-serial ---------------- */
 
+static bool rtt_only;       /* the app's status line, unless DIAG:HEARtbeat ON */
+
 static void log_write(const char *s, size_t n)
 {
     rtt_write(s, n);
     /* While the ESP32 front end holds the link, the port carries only
      * replies and framed records: a status line would be taken for a reply
      * (B42). RTT still gets everything. */
-    if (!app.link) hal_console_write(s, n);
+    if (!app.link && !rtt_only) hal_console_write(s, n);
 }
 
 static void log_puts(const char *s) { log_write(s, strlen(s)); }
@@ -1001,6 +1003,7 @@ int main(void)
             heartbeat++;
             if (run_app) {
                 static uint32_t sent_before, cells_before, drawn_before, skipped_before, samples_before;
+                rtt_only = !app.heartbeat;
                 log_printf("t=%lus steps=%lu step_max=%lums sim_max=%lums bands=%lu cells=%lu frames=%lu skipped=%lu samples=%lu\n",
                            (unsigned long)(now / 1000u), (unsigned long)steps,
                            (unsigned long)step_max, (unsigned long)sim_max,
@@ -1009,6 +1012,7 @@ int main(void)
                            (unsigned long)(app.frames_drawn - drawn_before),
                            (unsigned long)(app.frames_skipped - skipped_before),
                            (unsigned long)(app.samples - samples_before));
+                rtt_only = false;
                 samples_before = app.samples;
                 sent_before = app.bands_sent;
                 cells_before = app.cells_sent;

@@ -38,7 +38,7 @@ bool   lu_esp_app_image(const uint8_t *b, size_t n);
 bool   lu_state_get(const char *st, const char *key, char *out, size_t cap);
 long   lu_state_int(const char *st, const char *key, long dflt);
 
-/* Claim the link again? OpenOWON is talking (its once-a-second status line)
+/* Claim the link again? OpenOWON was claimed (it may print nothing by itself),
  * but no link record has come for LU_RECLAIM_MS: something turned link mode
  * off (a USB program's SYST:LINK OFF through the mux). At most once per
  * LU_RECLAIM_MS. Times in ms, wrap-safe. */

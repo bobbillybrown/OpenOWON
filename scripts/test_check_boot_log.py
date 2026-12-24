@@ -33,6 +33,13 @@ class TestBootLog(unittest.TestCase):
                     '"t=%lus heartbeat=%lu\\n"'):
             self.assertIn(fmt, src)
 
+    def test_app_status_line_is_opt_in(self):
+        """In main.c the app's status line, and only it, waits for DIAG:HEARtbeat ON."""
+        src = (HERE.parent / "src/main.c").read_text()
+        self.assertIn("if (!app.link && !rtt_only) hal_console_write(s, n);", src)
+        self.assertRegex(src, r'rtt_only = !app\.heartbeat;\s+log_printf\("t=%lus steps=[^;]*;\s+rtt_only = false;')
+        self.assertEqual(2, len(re.findall(r"rtt_only = ", src)))
+
     def test_good_boot(self):
         ok, bad, warn = cb.check(GOOD)
         self.assertEqual([], bad)

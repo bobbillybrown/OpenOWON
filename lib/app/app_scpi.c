@@ -714,6 +714,18 @@ static void h_diag_range(scpi_t *s, const scpi_call_t *c)
     s->write(s->ctx, "\r\n", 2);
 }
 
+/* Ours: main.c's once-a-second status line on the serial port. Off at
+ * power-on and not saved: a program that reads the next line as its answer
+ * would take it for one. */
+static void h_diag_heartbeat(scpi_t *s, const scpi_call_t *c)
+{
+    app_t *a = APP(s);
+    if (c->query) { scpi_reply(s, a->heartbeat ? "1" : "0"); return; }
+    bool on;
+    if (!c->argc || !scpi_parse_bool(c->argv[0], &on)) { scpi_error(s, SCPI_E_PARAM); return; }
+    a->heartbeat = on;
+}
+
 static void h_ucal_list(scpi_t *s, const scpi_call_t *c)
 {
     app_t *a = APP(s);
@@ -1213,7 +1225,7 @@ static const scpi_cmd_t cmds[] = {
     { "CALibration:USER:STATe", h_ucal_stat }, { "CALibration:USER", h_ucal },
     { "CALibration:USER:LIST", h_ucal_list }, { "CALibration:USER:CLEar", h_ucal_clear },
     { "CALibration:FACTory:LIST", h_fcal_list },
-    { "DIAGnostic:RANGE", h_diag_range },
+    { "DIAGnostic:RANGE", h_diag_range }, { "DIAGnostic:HEARtbeat", h_diag_heartbeat },
     { "SYSTem:BEEPer:FREQuency", h_beep_freq }, { "SYSTem:BEEPer:VOLume", h_beep_vol },
     { "SYSTem:BEEPer:STYLe", h_beep_style }, { "SYSTem:BEEPer:PLAY", h_beep_play },
     { "SYSTem:BEEPer:ATTack", h_beep_att }, { "SYSTem:BEEPer:RELease", h_beep_rel },

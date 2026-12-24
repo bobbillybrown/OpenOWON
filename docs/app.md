@@ -156,7 +156,8 @@ Rendering only happens when something changed, at three levels:
   against samples and readings and checks the panel against a full draw.
 
 The `xdm1241-ui` console heartbeat reports `bands=` and `cells=` sent,
-`frames=` composed and `skipped=` per second.
+`frames=` composed and `skipped=` per second. The serial port gets it after
+`DIAG:HEAR ON`, until the next power-off; RTT always has it.
 
 ## Memory on the meter
 

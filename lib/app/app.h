@@ -255,6 +255,7 @@ typedef struct app {
     /* remote control */
     scpi_t    scpi;
     bool      remote;                 /* front panel locked except RUN/STOP = local */
+    bool      heartbeat;              /* the status line on the serial port (DIAG:HEARtbeat ON); never at power-on */
 
     /* link mode (B42): the ESP32 front end's stream */
     bool      link;                   /* claimed (SYST:LINK ON); never at power-on */

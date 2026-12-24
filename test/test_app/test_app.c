@@ -2314,6 +2314,31 @@ static void test_diag_range_query(void)
     TEST_ASSERT_FALSE(sim_board_serial_take(line, sizeof line));
 }
 
+/* DIAG:HEARtbeat: the status line on the serial port is off until asked for,
+ * and off again after a restart. */
+static void test_heartbeat_is_off_until_asked_for(void)
+{
+    TEST_ASSERT_FALSE(app.heartbeat);
+    TEST_ASSERT_EQUAL_STRING("0", ask("DIAG:HEAR?", 5));
+    TEST_ASSERT_EQUAL_STRING("<none>", ask("DIAG:HEARtbeat ON", 5));
+    TEST_ASSERT_TRUE(app.heartbeat);
+    TEST_ASSERT_EQUAL_STRING("1", ask("DIAGnostic:HEARtbeat?", 5));
+    const char *bad[] = { "DIAG:HEAR", "DIAG:HEAR 2", "DIAG:HEAR MAYBE" };
+    for (int i = 0; i < 3; i++) {
+        ask(bad[i], 5);
+        TEST_ASSERT_EQUAL_STRING("-224,\"Illegal parameter value\"", ask("SYST:ERR?", 5));
+        TEST_ASSERT_TRUE(app.heartbeat);
+    }
+    ask("DIAG:HEAR OFF", 5);
+    TEST_ASSERT_FALSE(app.heartbeat);
+    ask("DIAG:HEAR 1", 5);
+    TEST_ASSERT_TRUE(app.heartbeat);
+    sim_board_run(&app, 5000);                             /* time for any save */
+    reboot();
+    TEST_ASSERT_FALSE(app.heartbeat);
+    TEST_ASSERT_EQUAL_STRING("0,\"No error\"", ask("SYST:ERR?", 5));
+}
+
 /* B58: the mini views keep the big reading and draw the trend or its
  * histogram under it; the panel redraws as the trace grows. */
 static void test_mini_views_under_the_reading(void)
@@ -5846,6 +5871,7 @@ int main(void)
     RUN_TEST(test_autorange_ac_no_hunt_at_0v6);
     RUN_TEST(test_autorange_guard_doubles_on_a_hunt);
     RUN_TEST(test_diag_range_query);
+    RUN_TEST(test_heartbeat_is_off_until_asked_for);
     RUN_TEST(test_ac_waits_for_rms);
     RUN_TEST(test_every_unit_renders_in_the_unit_font);
     RUN_TEST(test_capacitance_and_frequency);

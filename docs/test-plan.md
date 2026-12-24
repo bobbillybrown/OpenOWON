@@ -346,8 +346,8 @@ off-axis, in a lit room: can you read the soft-key labels, the footer and
 the menu without effort? Rank them. **Outcome:** the chosen variant becomes
 the default.
 
-**T-UI-SPEED (B56).** On `xdm1241-ui` the console prints one line a second:
-`steps= step_max= ... bands= cells= frames= skipped=`.
+**T-UI-SPEED (B56).** On `xdm1241-ui`, after `DIAG:HEAR ON`, the console
+prints one line a second: `steps= step_max= ... bands= cells= frames= skipped=`.
 1. Steady DC input, no keys for 10 s. **Pass:** `frames=` 0 or 1 a second,
    `skipped=` about 5; `step_max` under 20 ms.
 2. A changing input (a slowly turned pot). **Pass:** frames ≈ 5 a second,
