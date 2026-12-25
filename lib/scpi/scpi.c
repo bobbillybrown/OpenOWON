@@ -277,9 +277,10 @@ bool scpi_parse_bool(const char *a, bool *out)
  * newlib into the image (strtod, __gethex) for this one call site, and the
  * image has to fit 18 bootloader packs.
  *
- * The digits are kept as an exact integer and the exponent is applied
- * through a table of exact powers of ten, so the value is within an ULP or
- * two of strtod()'s (test_scpi compares both over a set of arguments). */
+ * The first 19 digits, leading zeros aside, are kept as an exact integer and
+ * the exponent is applied through a table of exact powers of ten, so the
+ * value is within an ULP or two of strtod()'s (test_scpi compares both over
+ * a set of arguments). */
 static const double scpi_pow10[23] = {
     1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
     1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22
@@ -317,18 +318,18 @@ bool scpi_parse_number(const char *a, double *out)
     }
 
     uint64_t mant = 0;                     /* the digits, as an exact integer */
-    int kept = 0, seen = 0, frac = 0;
+    int kept = 0, seen = 0, scale = 0;     /* value = mant * 10^scale */
     while (isdigit((unsigned char)*p)) {
-        if (kept < 19) { mant = mant * 10u + (uint64_t)(*p - '0'); kept++; }
+        if (kept < 19) { mant = mant * 10u + (uint64_t)(*p - '0'); if (mant) kept++; }
+        else scale++;                      /* a digit left out still counts as a place */
         seen++;
         p++;
     }
     if (*p == '.') {
         p++;
         while (isdigit((unsigned char)*p)) {
-            if (kept < 19) { mant = mant * 10u + (uint64_t)(*p - '0'); kept++; }
+            if (kept < 19) { mant = mant * 10u + (uint64_t)(*p - '0'); if (mant) kept++; scale--; }
             seen++;
-            frac++;
             p++;
         }
     }
@@ -347,7 +348,7 @@ bool scpi_parse_number(const char *a, double *out)
     }
     while (isspace((unsigned char)*p)) p++;
     if (*p) return false;
-    double v = scpi_scale10((double)mant, exp - frac);
+    double v = scpi_scale10((double)mant, exp + scale);
     *out = neg ? -v : v;
     return true;
 }
