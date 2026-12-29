@@ -159,6 +159,8 @@ static void test_autorange_rules(void)
     TEST_ASSERT_EQUAL_INT(5, readout_autorange(MEAS_DCV, 5, 2000.0, true));   /* top stays */
     TEST_ASSERT_EQUAL_INT(0, readout_autorange(MEAS_DCV, 0, 0.0, false));
     TEST_ASSERT_EQUAL_INT(5, readout_autorange(MEAS_CAP, 4, 1.0, true));      /* on to the slope ranges */
+    TEST_ASSERT_EQUAL_INT(4, readout_autorange(MEAS_CAP, 4, 510e-6, false));  /* up past 105%, as the other functions */
+    TEST_ASSERT_EQUAL_INT(5, readout_autorange(MEAS_CAP, 4, 530e-6, false));
     TEST_ASSERT_EQUAL_INT(6, readout_autorange(MEAS_CAP, 6, 1.0, true));      /* top stays */
 }
 

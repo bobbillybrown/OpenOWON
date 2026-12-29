@@ -80,10 +80,11 @@ int readout_autorange(meas_fn_t fn, int range, double si, bool overload)
         /* An overload has no value: one range up, not to the top (the top
          * ranges take seconds a reading). A value goes straight to its
          * range (B60): the smallest that holds it, or that holds it under
-         * 90% going down. */
+         * 90% going down. Up past 105%, as below: a part that reads 500 uF give
+         * or take a little would go to 5 mF, and may stay there. */
         if (overload) return range < top ? range + 1 : range;
         int r = range;
-        if (v > fs_si(fn, range))
+        if (v > 1.05 * fs_si(fn, range))
             while (r < top && v > fs_si(fn, r)) r++;
         else if (range > bottom && v < 0.9 * fs_si(fn, range - 1))
             for (r = bottom; r < range && v >= cap_down_frac(r) * fs_si(fn, r); r++) {}
