@@ -52,12 +52,13 @@ static double ohm_settle_tau_ms(int range)
 #define AD1_FILL 1
 #endif
 #define CT_PERIOD_MS  500u
-#define CT_CAP_GATE_MS 1070u        /* (0x1000000 - 0xBF0000) / 4 MHz */
-/* One charge cycle, ms per uF, by range (on our meter, 2026-11-19: 100 uF
- * on 500 uF gives a reading every 2.14 s, and stays over range on 50 uF;
- * the ranges below scale by stock's divisors, 3.25x and 10x). A part far
- * over the range gives no reading for many seconds. */
-static const double ct_cap_ms_per_uf[5] = { 875.0, 875.0, 700.0, 70.0, 21.5 };
+/* Capacitance, counter ranges: the part charges and discharges between two
+ * comparator thresholds, high ms and low ms per uF by row. Measured on an
+ * XDM1241 with the 4.9152 MHz clock (1, 10, 100, 470 uF); below 1 uF by proportion.
+ * Open leads oscillate at ~20 kHz. */
+static const double cap_hi_ms[5] = { 80.8, 80.8, 60.7, 6.44, 3.20 };
+static const double cap_lo_ms[5] = { 62.6, 62.6, 60.7, 6.85, 3.43 };
+#define CAP_OPEN_UF 3.5e-4
 #define CT_REF       2000000.0      /* CTA + 2^20: SYSCLK ticks, a 0.5 s gate at 4 MHz */
 
 /* ---- state ------------------------------------------------------------- */
@@ -73,8 +74,10 @@ static double      cj_g = 0.169465;
 static uint64_t    rng = 12345u;
 static uint32_t    ntrans;
 static bool        ct_running;      /* counters counting (ENCTR on, gate not over) */
-static uint32_t    ct_start;        /* t_ms when ENCTR went on */
-static uint32_t    ct_reads;        /* transfers on the bus since then */
+static bool        ct_gate;         /* capacitance: the first rising edge came: the gate runs */
+static double      ct_cycles, ct_high, ct_ticks;   /* since then: whole cycles, high time and time in SYSCLK ticks */
+static double      osc;             /* capacitance: the comparator's cycle, 0..1, high first */
+static double      osc_hi = 0.5;    /* ... where it goes low */
 static double      cap_sum; static unsigned cap_n;   /* ... and what AD1 has seen of it since its last result */
 static double      cap_v = 0.097;   /* charge-slope ranges: the capacitor, in meas_cap_volts() units */
 static uint32_t    ac_ms;           /* since the AC path last changed (the step, #61) */
@@ -119,8 +122,7 @@ static void reg_write(uint8_t r, uint8_t v)
             ct_running = false;
         } else {
             ct_running = true;
-            ct_start = t_ms;
-            ct_reads = 0;
+            ct_gate = false;
         }
     }
 }
@@ -134,7 +136,12 @@ static void put24(uint8_t r, uint32_t v)
 
 static void bus_cs(bool asserted)
 {
-    if (asserted) { phase = P_ADDR; shift = 0; nbits = 0; ntrans++; if (t_ms > ct_start) ct_reads++; }
+    if (asserted) {
+        phase = P_ADDR; shift = 0; nbits = 0; ntrans++;
+        /* A rough model of what was measured on an XDM1241: a transfer in the
+         * last bit of the high half (world.cap_cut) ends it. */
+        if (cfg_fn == MEAS_CAP && osc < osc_hi && osc >= osc_hi * (1.0 - world.cap_cut)) osc = osc_hi;
+    }
     else phase = P_OFF;
 }
 
@@ -359,21 +366,66 @@ static void produce_counters(void)
         } else {
             ctc = (uint32_t)lround(world.duty / 100.0 * CT_REF);
         }
-    } else {                                     /* capacitance: CTC / CTB ratio */
-        double per_ratio = meas_cap_counter(&unity, cfg_range, 1, 1);
-        double ratio = world.cap / per_ratio;
-        double b = ratio > 1.0 ? floor(16000000.0 / ratio) : 100000.0;
-        if (b < 1) b = 1;
-        if (b > 100000) b = 100000;
-        ctb = (uint32_t)b;
-        double cc = ratio * b * (1.0 - world.cap_cut * (ct_reads < 100u ? ct_reads / 100.0 : 1.0));
-        ctc = cc > 0xFFFFFF ? 0xFFFFFFu : (uint32_t)lround(cc);
+    } else {                                     /* capacitance: cap_tick() counted */
+        cta = (uint32_t)lround(ct_ticks);        /* past the end of the gate */
+        ctb = (uint32_t)ct_cycles;
+        ctc = ct_high > 0xFFFFFF ? 0xFFFFFFu : (uint32_t)lround(ct_high);
     }
     put24(HY_CTA, cta & 0xFFFFFFu);
     put24(HY_CTB, ctb & 0xFFFFFFu);
     put24(HY_CTC, ctc & 0xFFFFFFu);
     if (cfg_fn != MEAS_CAP || !world.ct_flag_lost) raise_flag(HY_F_CT);
     ct_running = false;                          /* the gate is over: CTA stops */
+}
+
+/* A millisecond of the capacitance oscillator. As the datasheet has it
+ * (section 14) and as measured: a count begins at a rising edge, so one
+ * restarted just after an edge waits a whole cycle; once the gate is over it
+ * runs on to the end of a cycle, and CTA holds how far past the gate it got. */
+static void cap_tick(void)
+{
+    int r = cfg_range < 5 ? cfg_range : 4;
+    double uf = world.cap * 1e6 > CAP_OPEN_UF ? world.cap * 1e6 : CAP_OPEN_UF;
+    double cyc = uf * (cap_hi_ms[r] + cap_lo_ms[r]), hi = cap_hi_ms[r] / (cap_hi_ms[r] + cap_lo_ms[r]);
+    double tick = sysclk_hz() / 1000.0;
+    double high = world.cap / meas_cap_counter(&unity, r, 1, 1);     /* ticks high in one cycle, as the driver's arithmetic wants it */
+    if (world.cap_osc_slow > 0.0) { cyc *= world.cap_osc_slow; high *= world.cap_osc_slow; }
+    double left = 1.0;                                               /* of this millisecond */
+    while (left > 0.0) {
+        double to = (1.0 - osc) * cyc;                               /* to the next rising edge */
+        double fast = floor((left - to) / cyc);                      /* whole cycles after it: open leads */
+        double dt = to < left ? to : left;
+        if (ct_running && ct_gate) {
+            double a = osc < hi ? osc : hi, b = osc + dt / cyc < hi ? osc + dt / cyc : hi;
+            ct_high += (b - a) / hi * high;
+            ct_ticks += dt * tick;
+        }
+        left -= dt;
+        if (to > dt) { osc += dt / cyc; break; }
+        osc = 0.0;                                                   /* the rising edge */
+        if (!ct_running) { if (fast > 0.0) left -= fast * cyc; continue; }
+        if (!ct_gate) {
+            uint32_t pre = (uint32_t)regs[HY_CTA] | (uint32_t)regs[HY_CTA + 1] << 8 | (uint32_t)regs[HY_CTA + 2] << 16;
+            ct_gate = true;
+            ct_cycles = ct_high = 0.0;
+            ct_ticks = -(double)(0x1000000u - pre);                  /* CTA overflows at 0 */
+            continue;
+        }
+        ct_cycles += 1.0;
+        if (ct_ticks >= 0.0) { produce_counters(); continue; }
+        if (fast > 1.0) {                                            /* many in one go, but not past the gate's end */
+            double n = fmin(fast - 1.0, floor(-ct_ticks / (cyc * tick)));
+            if (n > 0.0) { ct_cycles += n; ct_high += n * high; ct_ticks += n * cyc * tick; left -= n * cyc; }
+        }
+    }
+    osc_hi = hi;
+    regs[HY_CTSTA] = osc < hi ? HY_CTSTA_ACPO : 0u;
+    if (ct_running && ct_gate) {                                     /* CTB shows the cycle that is running (seen on an XDM1241: 2 in the second of
+                                                                      * two); CTC and CTA are assumed to follow as well */
+        put24(HY_CTA, (uint32_t)(int32_t)lround(ct_ticks) & 0xFFFFFFu);
+        put24(HY_CTB, (uint32_t)ct_cycles + 1u);
+        put24(HY_CTC, (uint32_t)lround(ct_high));
+    }
 }
 
 /* The 5 / 50 mF path as on our meter (docs/measurement.md): phase B
@@ -411,17 +463,9 @@ static void tick_chip(void)
      * only when a new RMS sum is ready (docs/afe-table.md, 2026-11-13). */
     if (ac)      { ac_ms += AC_STEP; regs[HY_INTF] |= HY_F_AD2; if (t_ms % AD2_PERIOD_MS == 0) produce_rms(); }
     else if (ct) {
-        if (ct_running) {                        /* CTA counts SYSCLK */
-            uint32_t a = ((uint32_t)regs[HY_CTA] | (uint32_t)regs[HY_CTA + 1] << 8 |
-                          (uint32_t)regs[HY_CTA + 2] << 16) + (uint32_t)lround(sysclk_hz() / 1000.0);
-            put24(HY_CTA, a & 0xFFFFFFu);
-        }
         if (cfg_fn == MEAS_CAP) {
-            /* The gate, run on to the end of a cycle; the restart comes at a
-             * cycle's end, so a reading is a whole number of cycles. */
-            double cyc = world.cap * 1e6 * ct_cap_ms_per_uf[cfg_range < 5 ? cfg_range : 4];
-            double done = cyc > 1.0 ? ceil(CT_CAP_GATE_MS / cyc) * cyc : CT_CAP_GATE_MS;
-            if (ct_running && (double)(t_ms - ct_start) >= done) produce_counters();
+            cap_tick();
+            cap_step_ms();                /* what a charge left on the part doesn't stay */
         } else if (t_ms % CT_PERIOD_MS == 0) produce_counters();
     }
     else {
@@ -450,7 +494,6 @@ void sim_hy3131_configure(meas_fn_t fn, int range, afe_aux_t aux)
     if (AC_STEP && (fn != cfg_fn || range != cfg_range || aux != cfg_aux)) ac_ms = 0;   /* relays or taps moved */
     cfg_fn = fn; cfg_range = range; cfg_aux = aux;
     t_ms = 0;
-    ct_start = 0;
     if (AD1_FILL) fill_left = fill_n;
     /* INTF stays as it was, as on the chip: only a read clears it. */
 }
@@ -458,7 +501,9 @@ void sim_hy3131_configure(meas_fn_t fn, int range, afe_aux_t aux)
 void sim_hy3131_reset(void)
 {
     memset(regs, 0, sizeof regs);
-    ct_running = false;
+    ct_running = ct_gate = false;
+    ct_cycles = ct_high = ct_ticks = osc = 0.0;
+    osc_hi = 0.5;
     rate_shift = 0;
     if (AC_STEP) ac_ms = 0;
     cap_v = MEAS_CAP_V_REST;

@@ -156,7 +156,7 @@ run 300
 key CAP
 set cap 47.1e-6
 run 14000
-expect reading 47.10
+expect reading 47.100
 shot build/sim-reel-11-cap.bmp
 
 # 12. The Utility menu.

@@ -89,6 +89,7 @@ enum { APP_SPEED_LOW = 0, APP_SPEED_MID, APP_SPEED_HIGH, APP_SPEED_VLO, APP_SPEE
  * of the guard letting go of it is a hunt: the wait doubles, up to
  * 2^APP_RG_TRIPS_MAX times. */
 #define APP_RG_HOLD_MS  2000u
+#define APP_CAP_BACK_MS 10000u         /* capacitance: up on over range and back down within this: called too soon */
 #define APP_RG_TRIP_MS 10000u
 #define APP_RG_TRIPS_MAX   3
 #define APP_RLOG_N         8     /* DIAG:RANGE?: the autorange steps kept */
@@ -180,6 +181,8 @@ typedef struct app {
     uint8_t   low_run;                /* consecutive samples clearly below the range */
     double    hunt_prev;              /* ohms hunting: a fast sample >= 40 ms old (it must agree) */
     uint32_t  hunt_prev_at;
+    uint32_t  cap_over_at;            /* capacitance: when a range was called over range without a value; 0: no more */
+    int8_t    cap_over_r;             /* ... and which one */
     int8_t    hunt_from;              /* hunting: the range the last step came from (-1: none) */
     bool      hunt_prev_over, hunt_have;
     bool      show_now;               /* a range has just held: update the display at once */

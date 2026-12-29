@@ -39,20 +39,16 @@
  * (docs/measurement.md). */
 #define ACQ_CAP_CONV_TICKS (30u * 32768u)
 #define ACQ_LINE_MS      300u       /* AD1 and RMS take 246 ms at most: later, the interrupt line has missed one */
-/* Capacitance counter ranges: a capacitor far above the range never ends
- * a charge cycle (on our meter, 2026-11-15: 1000 uF on 5 uF gave no reading
- * at all), so after this long the reading is over-range and autoranging
- * steps up. A 260 uF part takes ~3 s on 500 uF (docs/features.md). */
-#define ACQ_CT_TIMEOUT_MS     4000u
-#define ACQ_CT_TIMEOUT_TOP_MS 9000u   /* range 4, 500 uF */
-/* B60: while autoranging climbs onto a range (ct_short), over range is
- * called sooner, by range. A reading takes the gate (1.07 s) plus up to one
- * charge cycle, and a cycle is ~21 ms per uF on 500 uF, ~3.25x that on
- * 50 uF and ~10x more on 5 uF (on our meter, 2026-11-19). So these send up
- * parts above ~0.5 uF (500 nF range), ~2.7 uF (5 uF), ~27 uF (50 uF) and
- * ~230 uF (500 uF), each of which the next range up reads well. */
-#define ACQ_CT_SETTLE_CYCLES 3u
-static const uint16_t acq_ct_short_ms[5] = { 2000u, 2000u, 3000u, 3000u, 6000u };
+/* Capacitance counter ranges: the part charges and discharges between two
+ * comparator thresholds, half a cycle in proportion to it. One too large
+ * leaves the comparator standing still for longer than a part at the top of
+ * the range (110%) ever does: over range, and autoranging steps up. By range,
+ * 1.2 times the longer half of a cycle at full scale (on an XDM1241 with the
+ * 4.9152 MHz clock, high / low ms per uF: 81 / 63, 81 / 63, 61 / 61, 6.4 / 6.9,
+ * 3.2 / 3.4). 50 nF shares the front-end row of 500 nF, and its limit. */
+static const uint16_t acq_cap_still_ms[5] = { 50u, 50u, 370u, 415u, 2060u };
+#define ACQ_CT_TIMEOUT_MS     4000u   /* no reading by then, whatever the comparator does: over range as well */
+#define ACQ_CT_TIMEOUT_TOP_MS 10000u  /* ... on 500 uF: the first count there takes 8.4 s at 525 uF (on an XDM1241: 2.4 cycles), times 1.2 */
 #define ACQ_CAP_MIN_PTS   3
 #define ACQ_CAP_FIT_MAX_V 0.60      /* above, the rise flattens toward AD1's clip (on our meter,
                                        1000 uF: 0.079 a conversion below, 0.072 at 0.64) */
@@ -78,9 +74,9 @@ typedef enum {
 /* Resistance needs one more: the ohms source settles (on our meter, the
  * third conversion after configuring was still 1% low). */
 #define ACQ_DISCARD_OHM 3
-/* Capacitance, ranges 0-4: one (B60). Each is a whole ~1.2 s gate, and the
- * first gate after configuring is often empty anyway (no cycle: skipped). */
-#define ACQ_DISCARD_CAP 1
+/* Capacitance, ranges 0-4: none. A count begins and ends with a cycle, and
+ * one unlike the count before is checked by a second (acquire.c, convert). */
+#define ACQ_DISCARD_CAP 0
 /* AC volts and current: three, then on until a reading agrees with the one
  * before, for up to ACQ_AC_SETTLE_MS: a DC input's step through the
  * coupling capacitor (#61, acquire.c convert). Past that, readings pass. */
@@ -95,7 +91,6 @@ typedef struct {
     double raw;         /* value before the user calibration (B31) */
     bool   overrange;   /* the conversion itself flagged it (temperature, cap) */
     bool   secondary;   /* dual display: this is the secondary function's reading */
-    bool   settling;    /* capacitance: one the discards would drop; good enough to range on (B60) */
 } acq_sample_t;
 
 typedef struct {
@@ -110,9 +105,15 @@ typedef struct {
     float       ac_prev;        /* AC: the last reading in full scales, dropped or not (#61) */
     uint32_t    ct_check_at;    /* capacitance: last check that the counters stopped */
     uint32_t    ct_prev;        /* CTA at that check */
+    double      ct_last;        /* capacitance: the count before, F */
     uint32_t    ct_gate_at;     /* capacitance: when this counter reading began */
-    bool        ct_short;       /* capacitance: short over-range timeout until a reading (B60) */
-    uint32_t    ct_cycles;      /* capacitance: CTB of the last reading */
+    uint32_t    ct_gate;        /* capacitance: the running count's gate, SYSCLK ticks */
+    uint32_t    cap_seen;       /* capacitance: CTB x 2 + the comparator, at the last look */
+    uint32_t    cap_cta;        /* ... and CTA */
+    uint32_t    cap_look, cap_since;  /* when that was, and since when it has been the same */
+    bool        cap_called;     /* the last over range without a value: the comparator stood still, not a timeout */
+    uint8_t     cap_slack;      /* the limits (acq_cap_still_ms) times 2 to this: set by the app, if a range
+                                   that was over range turns out to hold the part */
     bool        cal_mode;
     bool        fast;           /* hunting: convert fast where acq_fast_ok (B10d) */
 

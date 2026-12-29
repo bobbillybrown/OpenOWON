@@ -123,7 +123,6 @@ void app_restart(app_t *a)
     a->acq.rtd_lead_ohm = a->rtd_lead_mohm / 1000.0;
     set_hunting(a, false);               /* a ranging restart sets it again */
     a->low_run = 0;
-    a->acq.ct_short = a->autorange && a->fn == MEAS_CAP;   /* B60: range_step refines it */
     app_window_restart(a);               /* issue #70: VLO/ULO's window starts again */
     a->dirty = true;
 }
@@ -825,6 +824,21 @@ static void range_step(app_t *a, int nr, double v, bool over)
     a->rlog[i].to = (uint8_t)nr;
     a->rlog[i].flags = (uint8_t)((over ? 1 : 0) | (a->hunting ? 2 : 0));
     a->rlog_n++;
+    /* Capacitance: over range is called by time, for an oscillator as slow as
+     * the one it was measured on. If the range above then reads a part that
+     * the one below holds, in its upper part, this meter's is slower: wait
+     * longer, or the two would go on sending it to each other. A 0 on 5 mF
+     * may be that as well. Any other way down is another part, or none. */
+    if (a->fn == MEAS_CAP) {
+        if (nr > from && over && isnan(v) && a->acq.cap_called) { a->cap_over_at = now ? now : 1u; a->cap_over_r = (int8_t)from; }
+        else if (nr < from) {
+            bool back = a->cap_over_at && now - a->cap_over_at < APP_CAP_BACK_MS;
+            if (acq_cap_slope(a->fn, from) && v == 0.0) { if (back && !a->acq.cap_slack) a->acq.cap_slack = 1; }
+            else if (!back || !(v >= 0.25 * readout_fullscale(a->fn, a->cap_over_r))) a->acq.cap_slack = 0;
+            else if (a->acq.cap_slack < 2) a->acq.cap_slack++;
+            a->cap_over_at = 0;
+        }
+    }
     /* Issue #32: leaving a range upwards, remember it; leaving it again
      * soon after the guard let a step back down onto it is a hunt, and the
      * wait doubles. Arriving on any range restarts the wait: its first
@@ -848,9 +862,6 @@ static void range_step(app_t *a, int nr, double v, bool over)
     app_restart(a);
     set_hunting(a, true);
     a->hunt_from = (int8_t)from;
-    /* B60: short over-range timeouts only when climbing; a range a reading
-     * sent us down to gets the full ones. */
-    a->acq.ct_short = nr > from;
 }
 
 /* ---- B32: calibration page ------------------------------------------------ */
@@ -1014,6 +1025,7 @@ static bool range_on_sample(app_t *a, const acq_sample_t *s)
         return true;
     }
     if (wait && a->hunting) return true;  /* issue #32: one more low sample, then down */
+    if (a->fn == MEAS_CAP && nr == r && !over) a->cap_over_at = 0;   /* the part is this range's: it was over range below */
     if (a->hunting) {                    /* this range holds: measure at full resolution */
         set_hunting(a, false);
         a->show_now = true;
@@ -1061,18 +1073,6 @@ static void cal_job_sample(app_t *a, const acq_sample_t *s)
     app_sound(a, r ? SND_ALARM : SND_HOLD);
 }
 
-/* B60: a capacitance reading the front end marks as settling (the first
- * gates after a change) is not shown, but one clearly out of this range
- * moves the range now rather than after the discards. */
-static void settling_sample(app_t *a, const acq_sample_t *s)
-{
-    if (!a->autorange || !readout_autoranges(a->fn) || a->hold) return;
-    int r = a->range[a->fn];
-    if (s->overrange || readout_overload(a->fn, r, s->value)) return;
-    int nr = avail(a, a->fn, readout_autorange(a->fn, r, s->value, false));
-    if (nr != r) range_step(a, nr, s->value, false);
-}
-
 /* The continuity beeper follows each sample, not the display rate; also
  * called on samples read between bands of a frame, so a touch or a lift is
  * heard within a conversion or two even while the screen is drawn
@@ -1087,7 +1087,6 @@ static void cont_beeper(app_t *a, const acq_sample_t *s)
 
 static void sample(app_t *a, const acq_sample_t *s)
 {
-    if (s->settling) { settling_sample(a, s); return; }
     a->samples++;
     cal_job_sample(a, s);
     link_sample(a, s);                    /* B42: the stream, every conversion */

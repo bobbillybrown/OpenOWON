@@ -45,6 +45,7 @@
 #define HY_PKHMIN     0x0E
 #define HY_PKHMAX     0x11
 #define HY_CTSTA      0x14
+#define HY_CTSTA_ACPO 0x40u  /* the comparator's output, after the latch */
 #define HY_CTC        0x15
 #define HY_CTB        0x18
 #define HY_CTA        0x1B

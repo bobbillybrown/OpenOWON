@@ -36,13 +36,12 @@ typedef struct {
     double diode;           /* V forward drop */
     double cap;             /* F */
     double cap_leak_ohm;    /* ... with this across it, on 5 / 50 mF; 0: none */
+    double cap_osc_slow;    /* its oscillator's cycle, times this; 0: as measured */
     double freq, duty;      /* Hz, % */
     double sysclk_hz;       /* the chip's clock (SYSCLK, what the counter counts and
                              * the 5 / 50 mF charge converts on): 0 is 4 MHz. Meters differ:
                              * 4.0 MHz on one, the datasheet's 4.9152 MHz on another (docs/measurement.md) */
-    double cap_cut;         /* capacitance: a count reads this share low if the chip is read all the time meanwhile (up to
-                             * 0.024 on an XDM1241). For fewer than 100 transfers in proportion: a choice, to tell a few looks
-                             * from constant reading. On the meter it matters when a look lands. */
+    double cap_cut;         /* capacitance: a transfer in this last share of the high half ends it (0.024 on an XDM1241); 0: it does not */
     bool ct_flag_lost;      /* a capacitance count ends without its done flag */
     int irq;                /* DO with CS high: 0 the interrupt line, 1 always high, -1 always low */
     double temp_c;          /* probe temperature */

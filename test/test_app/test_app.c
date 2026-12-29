@@ -408,12 +408,13 @@ static void test_capacitance_is_counted_quietly(void)
         }
     /* On auto, counts that end shortly before the limit: a few looks only. */
     static const double near[9] = { 3.95e-6, 4.1e-6, 4.25e-6, 39.5e-6, 41e-6, 42.5e-6, 270e-6, 272e-6, 275e-6 };
-    for (int i = 0; i < 9; i++) {
-        int seen = 0;
+    for (int k = 0; k < 9 * 12; k++) {
+        int i = k / 12, seen = 0;
         setUp();
-        w->cap = near[i];
         w->cap_cut = 0.024;
         sim_board_serial_send("CONF:CAP AUTO");
+        sim_board_run(&app, 3000 + 97 * (uint32_t)(k % 12));      /* at any moment of a count */
+        w->cap = near[i];
         for (int t = 0; t < 600; t++) {
             double v = 0;
             sim_board_run(&app, 50);
@@ -459,6 +460,24 @@ static void test_capacitance_with_a_lost_flag(void)
         TEST_ASSERT_FALSE(app.overload);
         TEST_ASSERT_DOUBLE_WITHIN(0.01 * 10e-9, 10e-9, v);
     }
+}
+
+/* The same right after DC volts, which left the interrupt line trusted: the
+ * first count is a quick one, and its end must not pass for over range. */
+static void test_capacitance_with_a_lost_flag_after_volts(void)
+{
+    w->dcv = 1.0;
+    sim_board_run(&app, 3000);
+    w->cap = 10e-9;
+    w->ct_flag_lost = true;
+    sim_board_serial_send("CONF:CAP 50E-9");
+    double v = 0;
+    for (int i = 0; i < 400; i++) {
+        sim_board_run(&app, 5);
+        TEST_ASSERT_FALSE(app.overload);
+    }
+    TEST_ASSERT_TRUE(app_measurement(&app, &v));
+    TEST_ASSERT_DOUBLE_WITHIN(0.01 * 10e-9, 10e-9, v);
 }
 
 /* Capacitance 5 / 50 mF (charge slope): autoranging climbs from the
@@ -846,8 +865,9 @@ static uint32_t cap_settle_ms(double c, int want, double tol)
 static void test_capacitance_autorange_fast(void)
 {
     static const struct { double c; int range; uint32_t max_ms; } k[] = {
-        { 30e-9, 0, 4000 }, { 300e-9, 1, 4000 }, { 3e-6, 2, 6000 }, { 20e-6, 3, 8000 },
-        { 100e-6, 4, 12000 }, { 1000e-6, 5, 16000 }, { 18e-3, 6, 24000 },
+        { 30e-9, 0, 500 }, { 300e-9, 1, 800 }, { 3e-6, 2, 1200 }, { 20e-6, 3, 1300 },
+        { 100e-6, 4, 2300 }, { 470e-6, 4, 7500 }, { 500e-6, 4, 8000 },
+        { 1000e-6, 5, 7500 }, { 18e-3, 6, 13000 },
     };
     char msg[80], worst[80] = "";
     for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
@@ -857,6 +877,355 @@ static void test_capacitance_autorange_fast(void)
         if (t > k[i].max_ms && !worst[0]) snprintf(worst, sizeof worst, "%s", msg);
     }
     TEST_ASSERT_TRUE_MESSAGE(!worst[0], worst);
+}
+
+static const char *ask(const char *cmd, uint32_t ms);
+
+/* A part touched while autoranging idles with open leads, at any moment of a
+ * count: the first value shown is the part's, not a mix with the leads. */
+static void test_capacitance_touched_shows_no_mixed_value(void)
+{
+    static const struct { double c; uint32_t max_ms; } k[] = {
+        { 10e-9, 2500 }, { 300e-9, 2500 }, { 1e-6, 2500 }, { 10e-6, 2500 }, { 100e-6, 3000 }, { 470e-6, 9000 },
+    };
+    char msg[96], bad[96] = "";
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; i++)
+        for (uint32_t at = 0; at < 1000; at += 90) {
+            setUp();
+            app_key(&app, KEY_CAP);
+            sim_board_run(&app, 6000 + at);
+            TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_CAP]);
+            w->cap = k[i].c;
+            double v = 0.0;
+            uint32_t t = 0;
+            while (t < 60000 && (!app_measurement(&app, &v) || fabs(v) < 1e-12)) { sim_board_run(&app, 10); t += 10; }
+            if (!bad[0] && (t > k[i].max_ms || fabs(v / k[i].c - 1.0) > 0.02))
+                snprintf(bad, sizeof bad, "%g F at %lu ms: first %g after %lu ms", k[i].c, (unsigned long)at, v, (unsigned long)t);
+        }
+    snprintf(msg, sizeof msg, "%s", bad);
+    TEST_ASSERT_TRUE_MESSAGE(!bad[0], msg);
+}
+
+/* Over range is called when the comparator stands still: soon for a part far
+ * too large, never for one the range still shows (to 110%). */
+static void test_capacitance_over_range_by_the_comparator(void)
+{
+    static const struct { const char *conf; double c; bool over; uint32_t ms; } k[] = {
+        { "CONF:CAP 500E-9", 540e-9, false, 5000 },  { "CONF:CAP 500E-9", 1e-6, true, 400 },
+        { "CONF:CAP 5E-6", 5.4e-6, false, 8000 },    { "CONF:CAP 5E-6", 10e-6, true, 900 },
+        { "CONF:CAP 50E-6", 54e-6, false, 8000 },    { "CONF:CAP 50E-6", 100e-6, true, 1000 },
+        { "CONF:CAP 500E-6", 540e-6, false, 20000 }, { "CONF:CAP 500E-6", 1e-3, true, 3500 },
+    };
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+        setUp();
+        w->cap = k[i].c;
+        ask(k[i].conf, 50);
+        sim_board_run(&app, k[i].ms);
+        TEST_ASSERT_TRUE_MESSAGE(app.have, k[i].conf);
+        TEST_ASSERT_EQUAL_MESSAGE(k[i].over, app.overload, k[i].conf);
+        double v;
+        if (!k[i].over && app_measurement(&app, &v)) TEST_ASSERT_DOUBLE_WITHIN(0.01 * k[i].c, k[i].c, v);
+    }
+}
+
+/* A meter whose oscillator is slower than the limits allow for calls over
+ * range on parts the range holds. It waits longer the next time, and settles. */
+static void test_capacitance_slower_oscillator_settles(void)
+{
+    static const double slow[] = { 1.3, 1.8, 2.5 }, c[] = { 330e-9, 400e-9, 470e-9, 4.7e-6, 47e-6, 330e-6, 470e-6 };
+    for (size_t k = 0; k < 3; k++)
+        for (size_t i = 0; i < 7; i++) {
+            static meas_cal_t cal;                                /* its calibration makes up for it */
+            meas_cal_defaults(&cal);
+            for (int r = 0; r < 5; r++) cal.coef[MEAS_CAP][r] = (int32_t)(1e6 / slow[k]);
+            setUp();
+            sim_board_init(&cal);
+            app_init(&app, sim_board_platform());
+            w = sim_hy3131_world();
+            app_key(&app, KEY_CAP);
+            w->cap_osc_slow = slow[k];
+            sim_board_run(&app, 6000);
+            w->cap = c[i];
+            sim_board_run(&app, 60000);
+            char m[60]; snprintf(m, sizeof m, "%g F, %gx slower", c[i], slow[k]);
+            int r = app.range[MEAS_CAP];
+            for (int t = 0; t < 200; t++) {
+                sim_board_run(&app, 100);
+                double v = 0.0;
+                TEST_ASSERT_EQUAL_INT_MESSAGE(r, app.range[MEAS_CAP], m);
+                TEST_ASSERT_TRUE_MESSAGE(app.have && !app.overload && app_measurement(&app, &v), m);
+                TEST_ASSERT_TRUE_MESSAGE(fabs(v / c[i] - 1.0) < 0.03, m);
+            }
+        }
+}
+
+/* Parts one after another, the leads shorted and open in between, is no slow oscillator:
+ * parts don't wait for limits made longer, but for one now and then
+ * whose connection falls into a long count. */
+static void test_capacitance_parts_in_a_row(void)
+{
+    unsigned late = 0;
+    static const double c[] = { 1000e-6, 100e-6, 1570e-6, 10e-6, 1000e-6, 470e-6, 1e-6 };
+    app_key(&app, KEY_CAP);
+    for (uint32_t n = 0; n < 42; n++) {
+        w->cap = 10.0;                                            /* shorted */
+        sim_board_run(&app, 300 + 370 * (n % 12));
+        w->cap = 0.0;
+        sim_board_run(&app, 300 + 430 * (n % 11));
+        w->cap = c[n % 7];
+        uint32_t t = 0;
+        double v = 0.0;
+        while (t < 30000 && !(app.have && !app.overload && app_measurement(&app, &v) && fabs(v / c[n % 7] - 1.0) < 0.03)) { sim_board_run(&app, 50); t += 50; }
+        char m[60]; snprintf(m, sizeof m, "part %u, %g F: %u ms", (unsigned)n, c[n % 7], (unsigned)t);
+        TEST_ASSERT_TRUE_MESSAGE(t <= 21000, m);
+        if (t > 9000) { TEST_MESSAGE(m); late++; }
+        sim_board_run(&app, 1000 + 1300 * (n % 9));
+    }
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(2, late);
+}
+
+/* A known part exchanged for another that the same range holds: never over
+ * range, also when it takes two counts of two cycles each. */
+static void test_capacitance_exchanged_on_the_same_range(void)
+{
+    static const struct { const char *conf; double from, to; uint32_t ms; } k[] = {
+        { "CONF:CAP 5E-6", 1e-6, 0.47e-6, 6000 }, { "CONF:CAP 50E-6", 10e-6, 4.7e-6, 6000 },
+        { "CONF:CAP 500E-6", 100e-6, 47e-6, 6000 }, { "CONF:CAP 500E-6", 100e-6, 490e-6, 16000 },
+    };
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; i++)
+        for (uint32_t at = 0; at < 1500; at += 130) {
+            setUp();
+            w->cap = k[i].from;
+            ask(k[i].conf, 50);
+            sim_board_run(&app, 12000 + at);
+            w->cap = k[i].to;
+            char m[60]; snprintf(m, sizeof m, "%g to %g at %u", k[i].from, k[i].to, (unsigned)at);
+            for (uint32_t t = 0; t < k[i].ms; t += 10) {
+                sim_board_run(&app, 10);
+                TEST_ASSERT_FALSE_MESSAGE(app.overload, m);
+            }
+            double v = 0.0;
+            TEST_ASSERT_TRUE_MESSAGE(app_measurement(&app, &v), m);
+            TEST_ASSERT_DOUBLE_WITHIN(0.01 * k[i].to, k[i].to, v);
+        }
+}
+
+/* A cycle of 530 uF is 17 million ticks at 4.9152 MHz, more than CTA's 24
+ * bits: the first count is still known for a long one, and needs no second. */
+static void test_capacitance_first_count_longer_than_the_counter(void)
+{
+    meas_cal_t c;
+    meas_cal_defaults(&c);
+    c.sysclk_hz = MEAS_SYSCLK_4M9152;
+    for (uint32_t at = 0; at < 1000; at += 210) {
+        sim_board_init(&c);
+        w = sim_hy3131_world();
+        w->sysclk_hz = MEAS_SYSCLK_4M9152;
+        app_init(&app, sim_board_platform());
+        w->cap = 530e-6;
+        sim_board_run(&app, at);
+        ask("CONF:CAP 500E-6", 50);
+        sim_board_run(&app, 8000);
+        double v = 0.0;
+        TEST_ASSERT_TRUE(app.have && !app.overload && app_measurement(&app, &v));
+        TEST_ASSERT_DOUBLE_WITHIN(5e-6, 530e-6, v);
+    }
+}
+
+/* The limits are only made longer when the comparator called a range too soon
+ * for the part it holds: not after a short on a known part, not for another
+ * part, not long after; and another function forgets it. */
+static void test_capacitance_limits_stay(void)
+{
+    app_key(&app, KEY_CAP);
+    w->cap = 330e-6;
+    sim_board_run(&app, 15000);
+    w->cap = 10.0;                                                /* a short in a count: it never ends */
+    for (int t = 0; t < 20000 && app.range[MEAS_CAP] < 5 && !(app.have && app.overload); t++) sim_board_run(&app, 1);
+    w->cap = 330e-6;
+    sim_board_run(&app, 15000);
+    TEST_ASSERT_EQUAL_INT(4, app.range[MEAS_CAP]);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, app.acq.cap_slack, "short");
+
+    setUp();
+    app_key(&app, KEY_CAP);
+    sim_board_run(&app, 3000);
+    w->cap = 1000e-6;
+    for (int t = 0; t < 20000 && !(app.range[MEAS_CAP] == 5 && app.have); t++) sim_board_run(&app, 1);
+    w->cap = 300e-6;                                              /* the range above had held the first */
+    sim_board_run(&app, 9000);
+    TEST_ASSERT_EQUAL_INT(4, app.range[MEAS_CAP]);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, app.acq.cap_slack, "another part");
+
+    setUp();
+    app_key(&app, KEY_CAP);
+    sim_board_run(&app, 3000);
+    w->cap = 4e-6;                                                /* called over range up to 5 uF */
+    sim_board_run(&app, 6000);
+    w->cap = 5.6e-6;                                              /* over it by its value */
+    for (int t = 0; t < 20000 && app.range[MEAS_CAP] != 3; t++) sim_board_run(&app, 1);
+    w->cap = 1.4e-6;
+    sim_board_run(&app, 9000);
+    TEST_ASSERT_EQUAL_INT(2, app.range[MEAS_CAP]);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, app.acq.cap_slack, "by its value");
+
+    setUp();
+    app_key(&app, KEY_CAP);
+    sim_board_run(&app, 3000);
+    w->cap = 1000e-6;
+    for (int t = 0; t < 20000 && app.range[MEAS_CAP] != 5; t++) sim_board_run(&app, 1);
+    app_key(&app, KEY_RUNSTOP);                                   /* HOLD for longer than APP_CAP_BACK_MS */
+    w->cap = 300e-6;
+    sim_board_run(&app, APP_CAP_BACK_MS + 1000);
+    app_key(&app, KEY_RUNSTOP);
+    app_key(&app, KEY_RUNSTOP);
+    sim_board_run(&app, 9000);
+    TEST_ASSERT_EQUAL_INT(4, app.range[MEAS_CAP]);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, app.acq.cap_slack, "much later");
+
+    app.acq.cap_slack = 2;
+    app_key(&app, KEY_V);
+    app_key(&app, KEY_CAP);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, app.acq.cap_slack, "another function");
+}
+
+/* A range chosen again is looked at as soon as it has settled, not a quarter of
+ * the limit after the last look before it. */
+static void test_capacitance_first_look_at_once(void)
+{
+    for (uint32_t at = 0; at < 600; at += 70) {
+        setUp();
+        w->cap = 10.0;                                            /* shorted */
+        ask("CONF:CAP 500E-6", 50);
+        sim_board_run(&app, 5000 + at);
+        ask("CONF:CAP 500E-6", 1);
+        uint32_t t = 0, n = app.samples;
+        while (app.samples == n && t < 5000) { sim_board_run(&app, 1); t++; }
+        TEST_ASSERT_UINT32_WITHIN(20, 2060 + ACQ_SETTLE_MS, t);
+    }
+}
+
+/* Open leads are looked at between counts' ends, but never right after one:
+ * that would disturb the first cycles of the next. */
+static void test_capacitance_no_look_after_a_count(void)
+{
+    ask("CONF:CAP 500E-6", 50);
+    sim_board_run(&app, 3000);
+    unsigned looks = 0;
+    uint32_t last = app.acq.cap_look;
+    for (int t = 0; t < 10000; t++) {
+        sim_board_run(&app, 1);
+        if (app.acq.cap_look == last) continue;
+        last = app.acq.cap_look;
+        if (last == app.acq.ct_gate_at) continue;                 /* a count's end */
+        looks++;
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT32(2060 / 4, last - app.acq.ct_gate_at);
+    }
+    TEST_ASSERT_GREATER_THAN(0, looks);
+}
+
+/* Limits made longer: a count that is running isn't looked at before their
+ * last quarter either, though half a cycle of 520 uF is over 3/4 of the plain
+ * one. */
+static void test_capacitance_no_early_looks_with_longer_limits(void)
+{
+    for (uint32_t at = 0; at < 4000; at += 330) {
+        setUp();
+        w->cap = 520e-6;
+        sim_board_run(&app, at);
+        ask("CONF:CAP 500E-6", 5);
+        app.acq.cap_slack = 1;
+        int looks = 0;
+        uint32_t last = app.acq.cap_look;
+        while (isnan(app.acq.ct_last)) {
+            sim_board_run(&app, 1);
+            if (app.acq.cap_look != last && app.acq.cap_seen != UINT32_MAX && app.acq.cap_seen > 1u) looks++;
+            last = app.acq.cap_look;
+        }
+        TEST_ASSERT_EQUAL_INT(1, looks);
+    }
+}
+
+/* Leads with a little capacitance of their own (0.2 nF) aren't a part: the
+ * next one is still seen by the comparator, not by the 4 s timeout. */
+static void test_capacitance_of_the_leads_is_no_part(void)
+{
+    for (uint32_t at = 0; at < 1200; at += 110) {
+        setUp();
+        w->cap = 0.2e-9;
+        app_key(&app, KEY_CAP);
+        sim_board_run(&app, 6000 + at);
+        TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_CAP]);
+        w->cap = 100e-6;
+        sim_board_run(&app, 3000);
+        double v = 0.0;
+        TEST_ASSERT_TRUE(app_measurement(&app, &v));
+        TEST_ASSERT_DOUBLE_WITHIN(1e-6, 100e-6, v);
+    }
+}
+
+/* A known part exchanged for one ten times larger, the leads never open: the
+ * count that mixed the two is in doubt, so the next is watched again. */
+static void test_capacitance_exchanged_without_a_gap(void)
+{
+    static const struct { double from, to; uint32_t max_ms; } k[] = { { 1e-6, 10e-6, 5500 }, { 10e-6, 100e-6, 7000 } };
+    for (size_t i = 0; i < 2; i++)
+        for (uint32_t at = 0; at < 1500; at += 130) {
+            setUp();
+            app_key(&app, KEY_CAP);
+            w->cap = k[i].from;
+            sim_board_run(&app, 12000 + at);
+            w->cap = k[i].to;
+            uint32_t t = 0;
+            double v = 0.0;
+            while (t < 30000 && !(app.have && !app.overload && app_measurement(&app, &v) && fabs(v / k[i].to - 1.0) < 0.025)) { sim_board_run(&app, 50); t += 50; }
+            char m[60]; snprintf(m, sizeof m, "%g to %g at %u: %u ms", k[i].from, k[i].to, (unsigned)at, (unsigned)t);
+            TEST_ASSERT_TRUE_MESSAGE(t <= k[i].max_ms, m);
+        }
+}
+
+/* A known part shorted for a while, then taken off: its count goes on through
+ * the short and ends with open leads, and must not show. */
+static void test_capacitance_short_in_a_count_shows_nothing(void)
+{
+    static const double c[] = { 1e-6, 10e-6, 100e-6, 470e-6 };
+    for (size_t i = 0; i < 4; i++)
+        for (uint32_t ms = 100; ms < 3500; ms += 210) {
+            setUp();
+            app_key(&app, KEY_CAP);
+            w->cap = c[i];
+            sim_board_run(&app, 16000 + 3 * ms);
+            w->cap = 10.0;                                        /* shorted */
+            sim_board_run(&app, ms);
+            w->cap = 0.0;
+            for (uint32_t t = 0; t < 4000; t += 20) {
+                sim_board_run(&app, 20);
+                double v;
+                if (!app.have || app.overload || !app_measurement(&app, &v) || v < 1e-9) continue;
+                char m[60]; snprintf(m, sizeof m, "%g shorted %u ms: %g", c[i], (unsigned)ms, v);
+                TEST_ASSERT_TRUE_MESSAGE(fabs(v / c[i] - 1.0) < 0.02, m);
+            }
+        }
+}
+
+/* Once a value says that a part fits, the chip is left alone until the count is
+ * over: what is left are the transfers of reading and starting it again. */
+static void test_capacitance_no_looks_at_a_known_part(void)
+{
+    static const struct { const char *conf; double c; } k[] = {
+        { "CONF:CAP 500E-9", 0.1e-6 }, { "CONF:CAP 5E-6", 1e-6 }, { "CONF:CAP 50E-6", 10e-6 }, { "CONF:CAP 500E-6", 470e-6 },
+    };
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+        setUp();
+        w->cap = k[i].c;
+        ask(k[i].conf, 50);
+        sim_board_run(&app, 12000);
+        uint32_t n = sim_hy3131_transactions(), s = app.samples;
+        sim_board_run(&app, 20000);
+        s = app.samples - s;
+        TEST_ASSERT_TRUE_MESSAGE(s >= 2, k[i].conf);
+        TEST_ASSERT_LESS_OR_EQUAL_UINT32_MESSAGE(9 * (s + 1), sim_hy3131_transactions() - n, k[i].conf);
+    }
 }
 
 /* B25: the cold junction is re-measured every 10 s while it moves and
@@ -6841,6 +7210,7 @@ int main(void)
     RUN_TEST(test_capacitance_is_counted_quietly);
     RUN_TEST(test_capacitance_with_a_stuck_interrupt_line);
     RUN_TEST(test_capacitance_with_a_lost_flag);
+    RUN_TEST(test_capacitance_with_a_lost_flag_after_volts);
     RUN_TEST(test_capacitance_charge_slope);
     RUN_TEST(test_capacitance_charge_with_a_change_in_it);
     RUN_TEST(test_capacitance_exchanged_while_5mf_charges);
@@ -6855,6 +7225,20 @@ int main(void)
     RUN_TEST(test_capacitance_bent_charge_is_forgotten);
     RUN_TEST(test_capacitance_charge_slope_on_both_clocks);
     RUN_TEST(test_capacitance_autorange_fast);
+    RUN_TEST(test_capacitance_over_range_by_the_comparator);
+    RUN_TEST(test_capacitance_no_looks_at_a_known_part);
+    RUN_TEST(test_capacitance_exchanged_without_a_gap);
+    RUN_TEST(test_capacitance_exchanged_on_the_same_range);
+    RUN_TEST(test_capacitance_first_count_longer_than_the_counter);
+    RUN_TEST(test_capacitance_limits_stay);
+    RUN_TEST(test_capacitance_no_early_looks_with_longer_limits);
+    RUN_TEST(test_capacitance_first_look_at_once);
+    RUN_TEST(test_capacitance_no_look_after_a_count);
+    RUN_TEST(test_capacitance_of_the_leads_is_no_part);
+    RUN_TEST(test_capacitance_short_in_a_count_shows_nothing);
+    RUN_TEST(test_capacitance_slower_oscillator_settles);
+    RUN_TEST(test_capacitance_parts_in_a_row);
+    RUN_TEST(test_capacitance_touched_shows_no_mixed_value);
     RUN_TEST(test_hold_freezes_ranging);
     RUN_TEST(test_hold_power_keeps_ranging);
     RUN_TEST(test_clock_and_recording_timestamps);

@@ -30,12 +30,12 @@ void acq_init(acq_t *a)
 
 void acq_select(acq_t *a, meas_fn_t fn, int range)
 {
+    if (fn != MEAS_CAP) a->cap_slack = 0;
     a->fn = fn;
     a->range = range;
     a->st = ACQ_IDLE;
     a->since2 = 0;
     a->cj_period = ACQ_CJ_PERIOD_MS;     /* track closely again after a change */
-    a->ct_short = false;                  /* the app sets it when ranging up (B60) */
     a->cap_bends = 0;
     a->cap_shape = 0.0f;
 }
@@ -64,7 +64,7 @@ void acq_set_secondary(acq_t *a, meas_fn_t fn2, int range2)
     a->st = ACQ_IDLE;
 }
 
-static void ct_restart(meas_fn_t fn);
+static void ct_restart(acq_t *a, meas_fn_t fn, bool quick);
 
 static void configure(acq_t *a, const platform_t *p, meas_fn_t fn, int range,
                       afe_aux_t aux, acq_state_t next)
@@ -78,9 +78,11 @@ static void configure(acq_t *a, const platform_t *p, meas_fn_t fn, int range,
      * would be taken as a reading. */
     (void)hy3131_read8(HY_INTF);
     hy3131_write8(HY_INTE, acq_cap_slope(fn, range) ? HY_F_AD1 : need_flag(fn));   /* the end of a conversion on hy3131_irq() */
-    if ((fn == MEAS_CAP && !acq_cap_slope(fn, range)) || fn == MEAS_FREQ) ct_restart(fn);   /* the first gate gets the preset too */
+    if ((fn == MEAS_CAP && !acq_cap_slope(fn, range)) || fn == MEAS_FREQ) ct_restart(a, fn, true);   /* the first gate gets the preset too */
     a->t0 = p->millis();
     a->ct_gate_at = a->ready_at = a->t0;
+    a->ct_last = NAN;
+    a->cap_look = a->t0 - 0x10000u;      /* look as soon as it has settled */
     a->flags = 0;
     static const uint8_t drop[MEAS_NFUNC] = {
         ACQ_DISCARD, ACQ_DISCARD_AC, ACQ_DISCARD, ACQ_DISCARD_AC,             /* DCV ACV DCI ACI */
@@ -121,17 +123,46 @@ static bool ct_stopped(acq_t *a, uint32_t now)
  *
  * Counters (CTF): ct_stopped() finds a count whose flag was not seen. They
  * say nothing about the line, as a count longer than ACQ_LINE_MS is asked
- * for although the line works. */
+ * for although the line works. cap_still() finds one sooner and sets the flag
+ * here, so a flag that is latched already counts without the line. */
 static bool ready(acq_t *a, uint8_t flag, uint32_t now)
 {
     bool line = hy3131_irq();
-    if (!line && a->line_ok && now - a->ready_at < ACQ_LINE_MS) return false;
+    if (!line && !(a->flags & flag) && a->line_ok && now - a->ready_at < ACQ_LINE_MS) return false;
     a->flags |= hy3131_read8(HY_INTF);
     if (!(a->flags & flag)) return false;
     a->flags &= (uint8_t)~flag;
     if (flag != HY_F_CT) a->line_ok = line;
     a->ready_at = now;
     return true;
+}
+
+/* Capacitance, counter ranges: the last value was a part's that fits. Not while
+ * a quick count is still to say so. */
+static bool cap_known(const acq_t *a)
+{
+    return a->ct_gate > 0x40000u && a->ct_last > 0.005 * meas_to_si(MEAS_CAP, a->range, meas_fullscale(MEAS_CAP, a->range));
+}
+
+/* Capacitance, counter ranges: has the comparator stood still for longer than
+ * any part this range holds would leave it (acq_cap_still_ms)? CTB counts its
+ * cycles as they go, so four looks in that time miss no change. Once it was seen
+ * counting, only those of the last quarter can say so: the others would just
+ * shorten the cycles. Or has the count stopped, its flag lost (ct_stopped)? */
+static bool cap_still(acq_t *a, uint32_t now)
+{
+    uint32_t lim = acq_cap_still_ms[a->range];
+    if (now - a->cap_look < (lim + 3u) / 4u) return false;
+    if (a->cap_seen != UINT32_MAX && a->cap_seen > 1u && now - a->cap_since < (lim << a->cap_slack) - (lim + 3u) / 4u) return false;
+    a->cap_look = now;
+    uint8_t c[10];
+    hy3131_read_burst(HY_CTSTA, c, sizeof c);        /* CTSTA, CTC, CTB, CTA */
+    uint32_t ctb = le24(c + 4), cta = le24(c + 7), seen = ctb << 1 | !!(c[0] & HY_CTSTA_ACPO);
+    if (ctb && cta == a->cap_cta) a->flags |= HY_F_CT;
+    a->cap_cta = cta;
+    if (seen != a->cap_seen) a->cap_since = now;
+    a->cap_seen = seen;
+    return (a->flags & HY_F_CT) || now - a->cap_since >= lim << a->cap_slack;
 }
 
 /* Restart the counters, as stock does after every capacitance reading
@@ -144,15 +175,21 @@ static bool ready(acq_t *a, uint8_t flag, uint32_t now)
  * read-back every gate is full length. Why is not known (the read's delay
  * before the first INTF poll is the likeliest); the read is what was
  * tested, so keep it. */
-static void ct_restart(meas_fn_t fn)
+static void ct_restart(acq_t *a, meas_fn_t fn, bool quick)
 {
+    a->ct_gate = quick ? 0x40000u : 0x410000u;       /* gate_quick, gate_cap */
+    a->ct_prev = a->cap_seen = UINT32_MAX;           /* nothing from the count before; CTA has 24 bits */
     uint8_t r20 = hy3131_read8(HY_R20), ca[3];
     /* Gate presets: stock's 0xBF0000 for capacitance (0x08007CA8), and
      * 0xF00000 for frequency, which meas_freq() assumes (2^20 SYSCLK
      * ticks: 262 ms at 4 MHz, 213 ms at 4.9152 MHz). */
     static const uint8_t gate_cap[3] = { 0x00, 0x00, 0xbf }, gate_freq[3] = { 0x00, 0x00, 0xf0 };
+    /* The first capacitance count on a range, and one to check a value: a gate of 2^18 ticks (53 ms at
+     * 4.9152 MHz). It ends with a whole cycle like any other, and reads the
+     * same within 0.2% (1 to 100 uF, on an XDM1241 with that clock). */
+    static const uint8_t gate_quick[3] = { 0x00, 0x00, 0xfc };
     hy3131_write8(HY_R20, (uint8_t)(r20 & ~0x02u));
-    hy3131_write_burst(HY_CTA, fn == MEAS_CAP ? gate_cap : gate_freq, 3);
+    hy3131_write_burst(HY_CTA, fn != MEAS_CAP ? gate_freq : quick ? gate_quick : gate_cap, 3);
     hy3131_write8(HY_R20, (uint8_t)(r20 | 0x02u));
     hy3131_read_burst(HY_CTA, ca, 3);
 }
@@ -165,7 +202,6 @@ static bool convert(acq_t *a, const platform_t *p, meas_fn_t fn, int range, acq_
     out->aux = 0.0;
     out->emf_mv = NAN;
     out->rtd_ohm = NAN;
-    out->settling = false;
     out->overrange = false;
     out->secondary = false;
 
@@ -196,14 +232,31 @@ static bool convert(acq_t *a, const platform_t *p, meas_fn_t fn, int range, acq_
     }
     case MEAS_CAP: {
         if (range > 4) return false;     /* charge-slope ranges: docs/app.md */
-        uint8_t cb[3], cc[3];
-        hy3131_read_burst(HY_CTB, cb, 3);
-        hy3131_read_burst(HY_CTC, cc, 3);
-        out->value = meas_cap_counter(cal, range, le24(cb), le24(cc));
-        a->ct_cycles = le24(cb);
+        uint8_t cc[9];
+        hy3131_read_burst(HY_CTC, cc, 9);      /* CTC, CTB, CTA */
+        uint32_t ctb = le24(cc + 3), past = le24(cc + 6);
+        out->value = meas_cap_counter(cal, range, ctb, le24(cc));
+        /* A part connected or taken off during the gate mixes two (1 uF
+         * touched on 50 nF first showed 0.7 nF), and so may the
+         * switch onto this range, or a short in a count. So a value unlike the
+         * one before is only taken when a second, quick count agrees. The first
+         * of a part goes without if a cycle is long, as another would take
+         * seconds: open leads or a small part before it make it short. A part
+         * lifted within its first cycle still shows a mixed value once. */
+        bool other = cap_known(a);
+        bool brief = p->millis() - a->ct_gate_at < 2000u;     /* longer is a long cycle for sure, and CTA may have run over */
+        double was = a->ct_last, tol = 0.05 * fabs(out->value) + 0.002 * meas_to_si(fn, range, meas_fullscale(fn, range));
+        a->ct_last = out->value;
+        if (!(fabs(out->value - was) <= tol) && (other || (brief && (a->ct_gate + past) / 0x80000u < ctb))) {
+            (void)hy3131_read8(HY_INTF);
+            a->flags &= (uint8_t)~HY_F_CT;
+            ct_restart(a, MEAS_CAP, true);
+            a->ct_gate_at = p->millis();
+            return false;
+        }
         (void)hy3131_read8(HY_INTF);           /* drop a late done flag: it would end the next gate */
         a->flags &= (uint8_t)~HY_F_CT;
-        ct_restart(MEAS_CAP);
+        ct_restart(a, MEAS_CAP, false);
         return !isnan(out->value);
     }
     case MEAS_FREQ: {
@@ -214,7 +267,7 @@ static bool convert(acq_t *a, const platform_t *p, meas_fn_t fn, int range, acq_
         out->value = meas_freq(cal, le24(ca), le24(cb), le24(cc), &out->aux);
         (void)hy3131_read8(HY_INTF);           /* as capacitance: drop a late flag, restart */
         a->flags &= (uint8_t)~HY_F_CT;
-        ct_restart(MEAS_FREQ);
+        ct_restart(a, MEAS_FREQ, false);
         return true;
     }
     default:
@@ -359,7 +412,7 @@ static bool cap_slope_poll(acq_t *a, const platform_t *p, acq_sample_t *out, uin
     a->cap_charging = false;
     if (a->cap_full && a->cap_n == 0 && !(a->cap_rest_v < ACQ_CAP_START_V)) return false;
     out->aux = 0.0; out->emf_mv = NAN; out->rtd_ohm = NAN;
-    out->overrange = false; out->secondary = false; out->settling = false;
+    out->overrange = false; out->secondary = false;
     double rate = cap_fit(a, cap_conv_ms(p));
     if (a->cap_n < ACQ_CAP_MIN_PTS) out->value = a->cap_full ? 0.0 : NAN;
     else out->value = meas_cap_rate(p->cal, a->range, rate);
@@ -435,37 +488,29 @@ bool acq_poll(acq_t *a, const platform_t *p, acq_sample_t *out)
          * counted (on an XDM1241 by up to 2.4%, looking at every step of the
          * main loop). So the chip is left alone until its interrupt line says
          * that it is done. Shortly before over range it is asked three times,
-         * for ct_stopped(), in case the flag was lost. */
-        uint32_t lim = a->fn != MEAS_CAP ? 0u : a->ct_short ? acq_ct_short_ms[a->range]
-                     : a->range >= 4 ? ACQ_CT_TIMEOUT_TOP_MS : ACQ_CT_TIMEOUT_MS;
-        if (now - a->ct_gate_at < lim && !hy3131_irq()) {
-            bool early = now - a->ct_gate_at + 250u < lim;
-            if (early) a->ct_prev = UINT32_MAX;      /* nothing from the count before; CTA has 24 bits */
-            if (early || now - a->ct_check_at < 100u) return false;
-        }
+         * for ct_stopped(), in case the flag was lost. Only without a part, or
+         * not knowing yet that it fits, the comparator is looked at. */
+        uint32_t lim = a->fn != MEAS_CAP ? 0u : (a->range >= 4 ? ACQ_CT_TIMEOUT_TOP_MS : ACQ_CT_TIMEOUT_MS) << a->cap_slack;
+        uint32_t run = now - a->ct_gate_at;
+        bool still = a->fn == MEAS_CAP && !cap_known(a) && cap_still(a, now);
+        if (!still && run < lim && !hy3131_irq() && (run + 250u < lim || now - a->ct_check_at < 100u)) return false;
         if (!ready(a, need_flag(a->fn), now) && !((a->fn == MEAS_CAP || a->fn == MEAS_FREQ) && ct_stopped(a, now))) {
-            if (a->fn != MEAS_CAP || now - a->ct_gate_at < lim) return false;
-            /* No cycle finished: far too big for this range. */
+            if (a->fn != MEAS_CAP || (!still && run < lim)) return false;
             *out = (acq_sample_t){ .value = NAN, .emf_mv = NAN, .rtd_ohm = NAN, .raw = NAN, .overrange = true };
-            ct_restart(MEAS_CAP);
+            a->cap_called = still;
+            ct_restart(a, MEAS_CAP, false);
             a->ct_gate_at = now;
             a->discard = 0;
             return true;
         }
+        if (a->fn == MEAS_CAP) a->cap_look = now;      /* no look right after a restart */
         if (!convert(a, p, a->fn, a->range, out)) return false;
         if (a->fn == MEAS_CAP) a->ct_gate_at = now;
         user_cal(a, a->fn, a->range, out);
         if (a->discard) {
             a->discard--;
-            /* B60: capacitance passes it up marked, for ranging only (a gate
-             * is ~1.2 s), if it counted a few whole cycles: the first gate
-             * after a change can end on a leftover partial cycle and read
-             * anything (on our meter, 2026-11-19). */
-            if (a->fn != MEAS_CAP || a->ct_cycles < ACQ_CT_SETTLE_CYCLES) return false;
-            out->settling = true;
-            return true;
+            return false;
         }
-        if (a->fn == MEAS_CAP) a->ct_short = false;   /* it reads here: full timeouts from now */
         if (a->fn2 < MEAS_NFUNC && pair_ok(a, p)
             && ++a->since2 >= (a->sec_every ? a->sec_every : ACQ_DUAL_PRIMARY)) {
             a->since2 = 0;                          /* the secondary's turn next */
