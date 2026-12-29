@@ -614,7 +614,7 @@ APP_COLD void app_key(app_t *a, app_key_t k)
     case KEY_F2:   a->autorange = !a->autorange; break;
 
     case KEY_RUNSTOP:                    /* Run -> Hold -> Auto-hold (B15) -> Run */
-        if (!a->hold && !a->autohold) a->hold = true;
+        if (!a->hold && !a->autohold) { a->hold = true; a->ah_value = a->value; a->ah_range = a->range[a->fn]; }
         else if (a->hold) { a->hold = false; a->autohold = true; a->ah_holding = false; }
         else { a->autohold = false; a->ah_holding = false; }
         break;
@@ -965,13 +965,6 @@ static bool range_on_sample(app_t *a, const acq_sample_t *s)
         rg_clear(a);                      /* issue #32: manual ranging forgets the guard */
         return false;
     }
-    /* HOLD freezes the range here too, not only at the display update: on
-     * the meter, capacitance with HOLD on climbed 50 nF -> 50 uF on its
-     * over-range timeouts behind the frozen display. The acquisition runs
-     * on, on this range; ranging resumes from here on release. Not in
-     * power mode (B21): the energy integration runs on under HOLD and
-     * needs the current on a range that holds it. */
-    if (a->hold && !a->power) { rg_clear(a); return false; }
     int r = a->range[a->fn];
     bool over = s->overrange || readout_overload(a->fn, r, s->value);
     /* Ohms settles over a time on its high ranges (on the meter, 2026-11-14:
@@ -1066,7 +1059,7 @@ static void cal_job_sample(app_t *a, const acq_sample_t *s)
  * moves the range now rather than after the discards. */
 static void settling_sample(app_t *a, const acq_sample_t *s)
 {
-    if (!a->autorange || !readout_autoranges(a->fn) || a->hold) return;
+    if (!a->autorange || !readout_autoranges(a->fn)) return;
     int r = a->range[a->fn];
     if (s->overrange || readout_overload(a->fn, r, s->value)) return;
     int nr = avail(a, a->fn, readout_autorange(a->fn, r, s->value, false));
@@ -1242,7 +1235,6 @@ static void update(app_t *a)
     bool over = a->sample_over || readout_overload(a->fn, r, mean);
     a->sample_over = false;
 
-    if (a->hold) return;                 /* HOLD freezes ranging too: nothing restarts */
     if (a->autorange && readout_autoranges(a->fn)) {
         bool wait;
         int nr = rg_target(a, r, avail(a, a->fn, readout_autorange(a->fn, r, mean, over)), &wait);
@@ -1765,14 +1757,15 @@ void app_build_view(app_t *a)
     ui_set_battery(v->battery);           /* in the view, so a change redraws */
     power_notice(a, v->notice, sizeof v->notice);
     int r = a->range[a->fn];
+    int sr = r;
     double d = displayed(a);
     bool over = a->overload;
-    if (a->autohold && a->ah_holding) {          /* B15: the held reading */
-        r = a->ah_range;
+    if (a->hold || (a->autohold && a->ah_holding)) {          /* B15: the held reading */
+        sr = a->ah_range;
         d = rel_volts(a) ? a->ah_value - a->rel_value : a->ah_value;
         over = false;
     }
-    int code = r;
+    int code = sr;
     double shown = d;
     bool low = false;
 
@@ -1783,7 +1776,7 @@ void app_build_view(app_t *a)
         /* Issue #71 (forum #358): below 1% of the range stock shows 0; in AC
          * the display says LOW. SCPI, recording and SAVE keep stock's 0
          * (app_measurement); capacitance keeps its 0 on the display too. */
-        if (meas_below_floor(a->fn, r, d, false, rel_volts(a))) {
+        if (meas_below_floor(a->fn, sr, d, false, rel_volts(a))) {
             shown = 0.0;
             low = !over && a->fn != MEAS_CAP;
         }
@@ -1793,7 +1786,7 @@ void app_build_view(app_t *a)
     if (rel_volts(a) && !over) a->rel_code = (int8_t)(code = rel_code(a, code, shown));   /* fit the difference */
     else if (!rel_volts(a)) a->rel_code = -1;
 
-    if (!a->have && !(a->autohold && a->ah_holding))   /* a held reading outlives a ranging restart */
+    if (!a->have && !(a->hold || (a->autohold && a->ah_holding)))   /* a held reading outlives a ranging restart */
         snprintf(v->reading, sizeof v->reading, "-----");
     else {
         /* Issue #24 (EEVblog #341): HI-RES, one digit more in DC volts, 5 V
@@ -1943,7 +1936,7 @@ void app_build_view(app_t *a)
         char duty[24];
         fmt_fixed(duty, sizeof duty, a->aux, 1, -1);
         snprintf(v->sub, sizeof v->sub, "DUTY %s%%", duty);
-    } else if (a->fn == MEAS_TEMP && r == 0 && a->acq.have_cj) {
+    } else if (a->fn == MEAS_TEMP && sr == 0 && a->acq.have_cj) {
         /* B26: the raw EMF beside the cold junction, to check a probe
          * against a reference without the meter's conversion. */
         char cj[24], emf[24];
@@ -1953,7 +1946,7 @@ void app_build_view(app_t *a)
             fmt_fixed(emf, sizeof emf, a->tc_emf_mv, 3, -1);
             snprintf(v->sub + n, sizeof v->sub - (size_t)n, "   EMF %s mV", emf);
         }
-    } else if (a->fn == MEAS_TEMP && r >= 1 && isfinite(a->rtd_ohm)) {
+    } else if (a->fn == MEAS_TEMP && sr >= 1 && isfinite(a->rtd_ohm)) {
         /* B27: the sensor's resistance and the lead correction in use */
         char r[24];
         fmt_fixed(r, sizeof r, a->rtd_ohm, 2, -1);

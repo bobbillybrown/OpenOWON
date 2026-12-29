@@ -2243,12 +2243,10 @@ static void test_user_calibration_over_old_log_data(void)
     TEST_ASSERT_EQUAL_INT32(1234, app.ucal.slot[MEAS_DCV][2].g_ppm);
 }
 
-/* HOLD freezes ranging, per sample as well as on the display update: with
- * HOLD on and a part far above the range, the range stays put (before, the
- * over-range timeouts climbed 50 nF -> 500 nF -> 5 uF -> 50 uF behind a
- * frozen display, and a DC volts input far below the range stepped down).
- * Released, ranging resumes. */
-static void test_hold_freezes_ranging(void)
+/* HOLD keeps live ranging, per sample as well as on the display update: with
+ * HOLD on and a part far above the range, the range continues to adjust
+ * dynamically according to the input, rather than freezing. */
+static void test_hold_live_ranging(void)
 {
     app_key(&app, KEY_CAP);
     w->cap = 0.0;                                     /* open leads: down to 50 nF */
@@ -2257,10 +2255,8 @@ static void test_hold_freezes_ranging(void)
     app_key(&app, KEY_RUNSTOP);                       /* HOLD */
     TEST_ASSERT_TRUE(app.hold);
     w->cap = 10e-6;
-    for (uint32_t t = 0; t < 60000; t += 50) {
-        sim_board_run(&app, 50);
-        TEST_ASSERT_EQUAL_INT_MESSAGE(0, app.range[MEAS_CAP], "capacitance range moved under HOLD");
-    }
+    sim_board_run(&app, 60000);
+    TEST_ASSERT_EQUAL_INT(3, app.range[MEAS_CAP]);
     app_key(&app, KEY_RUNSTOP);                       /* auto-hold */
     app_key(&app, KEY_RUNSTOP);                       /* run */
     TEST_ASSERT_FALSE(app.hold || app.autohold);
@@ -2275,10 +2271,8 @@ static void test_hold_freezes_ranging(void)
     w->cap = 10e-9;
     app_key(&app, KEY_CAP);
     TEST_ASSERT_TRUE(app.hold);
-    for (uint32_t t = 0; t < 10000; t += 50) {
-        sim_board_run(&app, 50);
-        TEST_ASSERT_EQUAL_INT_MESSAGE(3, app.range[MEAS_CAP], "settling gate moved the range under HOLD");
-    }
+    sim_board_run(&app, 10000);
+    TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_CAP]);
 
     setUp();                                          /* DC volts: far below, then far above the range */
     w->dcv = 4.0;
@@ -2286,15 +2280,11 @@ static void test_hold_freezes_ranging(void)
     TEST_ASSERT_EQUAL_INT(2, app.range[MEAS_DCV]);
     app_key(&app, KEY_RUNSTOP);
     w->dcv = 0.01;
-    for (uint32_t t = 0; t < 5000; t += 10) {
-        sim_board_run(&app, 10);
-        TEST_ASSERT_EQUAL_INT_MESSAGE(2, app.range[MEAS_DCV], "DC volts range moved under HOLD (down)");
-    }
+    sim_board_run(&app, 5000);
+    TEST_ASSERT_EQUAL_INT(0, app.range[MEAS_DCV]);
     w->dcv = 40.0;
-    for (uint32_t t = 0; t < 5000; t += 10) {
-        sim_board_run(&app, 10);
-        TEST_ASSERT_EQUAL_INT_MESSAGE(2, app.range[MEAS_DCV], "DC volts range moved under HOLD (up)");
-    }
+    sim_board_run(&app, 5000);
+    TEST_ASSERT_EQUAL_INT(3, app.range[MEAS_DCV]);
     app_key(&app, KEY_RUNSTOP);
     app_key(&app, KEY_RUNSTOP);
     sim_board_run(&app, 3000);
@@ -2560,8 +2550,8 @@ static void test_autorange_guard_needs_two_low_samples(void)
 }
 
 /* A real drop (two readings under half of 500 mV) goes down at once; a
- * function change, HOLD and manual ranging forget the guard; and after
- * twice the wait on one range it lapses by itself. */
+ * function change or manual ranging forget the guard; and after twice the
+ * wait on one range it lapses by itself. */
 static void test_autorange_guard_lets_go(void)
 {
     guard_setup();
@@ -2576,14 +2566,6 @@ static void test_autorange_guard_lets_go(void)
     app_key(&app, KEY_V);                                  /* AC volts */
     TEST_ASSERT_EQUAL_INT(-1, app.rg_k);
     app_key(&app, KEY_V);
-    sim_board_run(&app, 1000);
-
-    guard_setup();
-    app_key(&app, KEY_RUNSTOP);                            /* HOLD */
-    sim_board_run(&app, 300);
-    TEST_ASSERT_EQUAL_INT(-1, app.rg_k);
-    app_key(&app, KEY_RUNSTOP);                            /* auto-hold */
-    app_key(&app, KEY_RUNSTOP);                            /* run */
     sim_board_run(&app, 1000);
 
     guard_setup();
@@ -6347,7 +6329,7 @@ int main(void)
     RUN_TEST(test_capacitance_charge_slope);
     RUN_TEST(test_capacitance_charge_slope_on_both_clocks);
     RUN_TEST(test_capacitance_autorange_fast);
-    RUN_TEST(test_hold_freezes_ranging);
+    RUN_TEST(test_hold_live_ranging);
     RUN_TEST(test_hold_power_keeps_ranging);
     RUN_TEST(test_clock_and_recording_timestamps);
     RUN_TEST(test_hunt_overshoot_goes_back_up_one);
