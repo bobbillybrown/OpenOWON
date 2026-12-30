@@ -339,6 +339,7 @@ static void h_meas_show(scpi_t *s, const scpi_call_t *c)
     need_query(s, c, true);
     if (!c->query) return;
     app_t *a = APP(s);
+    if (a->hold && a->ah_none && !a->power) { scpi_reply(s, "-----"); return; }   /* the watts stay live */
     if (!a->have) { scpi_reply(s, "-----"); return; }
     if (a->overload) { scpi_reply(s, "overload"); return; }
     double v;
