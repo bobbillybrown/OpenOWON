@@ -4,5 +4,6 @@ Tests for [OpenOWON](https://github.com/halucinatedhex/OpenOWON) that others can
 
 - [probe-turns](probe-turns/): does the way back to 50 mV take longer each time on DC volts, AUTO?
 - [count-readings](count-readings/): how many readings does a 15 ms recording lose, and how long does one take?
+- [swap-capacitors](swap-capacitors/): is the first value of a capacitor on 5 mF right?
 
 `relay-board.jpg` and `relay-board-resistors.jpg`: the boards that switch capacitors and resistors onto the meter, one after another. These tests don't need them.
