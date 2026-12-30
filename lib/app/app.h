@@ -213,6 +213,7 @@ typedef struct app {
     bool      ah_holding;             /* the display shows ah_value */
     double    ah_value;               /* held raw reading (before REL), SI */
     int       ah_range;
+    bool      ah_over;                /* HOLD: the held reading is an overload */
     double    ah_prev;                /* last reading, for the stability test */
     uint8_t   ah_stable;              /* consecutive readings in tolerance */
     bool      ah_trig;                /* auto-hold: this reading took a hold (status green once) */

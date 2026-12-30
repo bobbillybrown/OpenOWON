@@ -614,7 +614,10 @@ APP_COLD void app_key(app_t *a, app_key_t k)
     case KEY_F2:   a->autorange = !a->autorange; break;
 
     case KEY_RUNSTOP:                    /* Run -> Hold -> Auto-hold (B15) -> Run */
-        if (!a->hold && !a->autohold) { a->hold = true; a->ah_value = a->value; a->ah_range = a->range[a->fn]; }
+        if (!a->hold && !a->autohold) {
+            a->hold = true;
+            a->ah_value = a->value; a->ah_range = a->range[a->fn]; a->ah_over = a->overload;
+        }
         else if (a->hold) { a->hold = false; a->autohold = true; a->ah_holding = false; }
         else { a->autohold = false; a->ah_holding = false; }
         break;
@@ -1763,7 +1766,7 @@ void app_build_view(app_t *a)
     if (a->hold || (a->autohold && a->ah_holding)) {          /* B15: the held reading */
         sr = a->ah_range;
         d = rel_volts(a) ? a->ah_value - a->rel_value : a->ah_value;
-        over = false;
+        over = a->hold && a->ah_over;   /* auto-hold never takes an overload */
     }
     int code = sr;
     double shown = d;

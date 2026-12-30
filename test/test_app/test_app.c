@@ -2318,6 +2318,36 @@ static void test_hold_power_keeps_ranging(void)
     TEST_ASSERT_EQUAL_INT(2, app.pw_vrange);
 }
 
+/* An overload on the display when HOLD is pressed is held as one, not as the
+ * number behind it, while ranging goes on; auto-hold and run show readings
+ * again. */
+static void test_hold_keeps_an_overload(void)
+{
+    app_key(&app, KEY_OHM);
+    w->ohm = 1e12;                                    /* open leads */
+    sim_board_run(&app, 5000);
+    READS("overload");
+    app_key(&app, KEY_RUNSTOP);                       /* HOLD */
+    sim_board_run(&app, 1000);
+    READS("overload");
+    TEST_ASSERT_TRUE(app.view.overload);
+    w->ohm = 1000.0;
+    sim_board_run(&app, 5000);
+    READS("overload");
+    TEST_ASSERT_EQUAL_STRING("overload", ask("MEAS:SHOW?", 5));    /* as the display */
+    app_key(&app, KEY_RUNSTOP);                       /* auto-hold */
+    sim_board_run(&app, 5000);
+    TEST_ASSERT_TRUE(app.ah_holding);
+    READS("1.0000");
+    TEST_ASSERT_FALSE(app.view.overload);
+    app_key(&app, KEY_RUNSTOP);                       /* run */
+    app_key(&app, KEY_RUNSTOP);                       /* HOLD on a reading */
+    w->ohm = 1e12;
+    sim_board_run(&app, 5000);
+    READS("1.0000");
+    TEST_ASSERT_FALSE(app.view.overload);
+}
+
 /* A board with rows for only some ranges (the meter's capacitance: 2-4):
  * selecting, autoranging and the range keys stay inside them. */
 static bool cap_2_to_4(meas_fn_t fn, int r) { return fn != MEAS_CAP || (r >= 2 && r <= 4); }
@@ -6331,6 +6361,7 @@ int main(void)
     RUN_TEST(test_capacitance_autorange_fast);
     RUN_TEST(test_hold_live_ranging);
     RUN_TEST(test_hold_power_keeps_ranging);
+    RUN_TEST(test_hold_keeps_an_overload);
     RUN_TEST(test_clock_and_recording_timestamps);
     RUN_TEST(test_hunt_overshoot_goes_back_up_one);
     RUN_TEST(test_autorange_guard_waits_after_an_overload);

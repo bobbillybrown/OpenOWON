@@ -340,7 +340,7 @@ static void h_meas_show(scpi_t *s, const scpi_call_t *c)
     if (!c->query) return;
     app_t *a = APP(s);
     if (!a->have) { scpi_reply(s, "-----"); return; }
-    if (a->overload) { scpi_reply(s, "overload"); return; }
+    if (a->overload || a->view.overload) { scpi_reply(s, "overload"); return; }   /* now, or held */
     double v;
     app_measurement(a, &v);
     const app_view_t *vw = &a->view;
