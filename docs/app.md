@@ -470,11 +470,12 @@ A record written by the firmware before the shelves (0.2.5 and earlier) sits
 in a 128-byte slot, so the boot reads that layout first and the 256-byte
 layout after it - reading the old one first matters, because the new
 layout's scan can still see an old record that happens to sit on a 256-byte
-boundary, and that one is not the newest. Going back to 0.2.5 or earlier
-loses the settings: its 128-byte scan does not find a 256-byte record. Going
-back one version (0.2.6-rc1, the 232-byte card in the same 256-byte slot)
-keeps the preferences. The calibration is in a different part of the flash
-and is not touched.
+boundary, and that one is not the newest. 0.2.5 and earlier can't read this
+card: their 128-byte scan does not find a 256-byte record. 0.2.6-rc1 (the
+232-byte card in the same 256-byte slot) can read its preferences. This only
+matters if the card is still there: every install clears it
+([install.md](install.md)). The calibration is in a different part of the
+flash and is not touched.
 
 ## Not yet built
 

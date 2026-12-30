@@ -121,8 +121,8 @@ function in the first version (176 bytes); they were halved on 2026-12-29 so
 the card has room for shared settings too - the next feature appends its
 bytes after the shelves (issue #74).
 
-Nothing about the old 56 bytes moved, which is why your existing settings
-survive the change - see section 4.
+Nothing about the old 56 bytes moved, which is why an older card can still
+be read - see section 4.
 
 ### What a shelf is *for*
 
@@ -201,23 +201,27 @@ knowing that this feature spent some of it.
 
 ## 4. Getting the settings across
 
-**Going up (an older firmware -> this one): your settings come with you.**
+**Every install clears your settings and recordings**, whichever version you
+install ([install.md](install.md)): OWON's bootloader erases the area they
+are in before it writes the new firmware ([bootloader.md](bootloader.md),
+"What an update erases"). The calibration is untouched. The rest of this
+section is what the code does with a card from another version, if one is
+still there.
+
+**An older card, read by this firmware: its settings are used.**
 The boot reads the old layout first, then the new one, and applies each
 field it finds. The 56 preference bytes are in the same places in both, so
 your backlight, theme, beep and the rest are read straight across. The
 shelves are new, so they start at their defaults - a feature that uses
 them will fill them in as you use it.
 
-**Going down (this one -> an older firmware):** the firmware before the
+**This card, read by an older firmware:** the firmware before the
 shelves (0.2.5 and earlier) looks for a note card in 128-byte slots and does
-not find one there, so it starts from defaults. Your *accuracy* is untouched
-- the calibration is in a different place and is never written - and your
-recorded data is untouched. But your preferences, including the range of
-each function, are gone until you set them again. (Verified by a test that
-reads a new-format card with the old layout and gets nothing.) Going back
-only one version - to the 0.2.6-rc1 firmware with the eight-shelf card -
-keeps your preferences: it uses the same 256-byte slots and reads the same
-56 preference bytes, and only the shelves (empty) differ.
+not find one there, so it starts from defaults. (Verified by a test that
+reads a new-format card with the old layout and gets nothing.) The 0.2.6-rc1
+firmware with the eight-shelf card can read the preferences: it uses the
+same 256-byte slots and reads the same 56 preference bytes, and only the
+shelves (empty) differ.
 
 **The card can grow again.** The version number stayed at 1; what tells the
 layouts apart is the card's *length*, and every field is checked for length
@@ -255,9 +259,8 @@ the pattern is in place.
   belong to one screen only.
 - It cost no flash space (the pages were reserved already), 204 bytes of
   RAM, and one extra page erase every twenty saves.
-- Your settings survive an upgrade. They do not survive a downgrade to
-  0.2.5 or earlier, though going back one version (0.2.6-rc1) keeps them;
-  your accuracy and your recorded data always survive.
+- Every install clears your settings and recordings, so download any
+  recordings you want to keep first. The calibration is untouched.
 - The dozen new features are the reason: a feature that wants a threshold,
   a tolerance or a mode is now a line in a table rather than a new byte, a
   new field and new code - and the space for its numbers is already there.

@@ -201,17 +201,19 @@ record size, not of the page: the settings pages are 2 KB each and hold
 eight records.
 
 **A record written before the shelves (0.2.5 and earlier) is a 128 byte
-slot.** `app_init` reads the old layout first and carries it over, so the
-preferences survive the change; only the new fields (the functions' own
-settings) start at their defaults. The calibration, the log and the saved
-readings are elsewhere in flash and are not touched.
+slot.** `app_init` reads the old layout first and carries it over; only the
+new fields (the functions' own settings) start at their defaults.
 
-Going the other way - this firmware, then 0.2.5 or earlier - loses the
-settings: the old firmware's 128-byte scan does not find a 256-byte
-record, so it starts from defaults. Going back one version (0.2.6-rc1) keeps
-the preferences: the 256-byte slot is the same, and the older reader skips
-the shelves because the card is shorter than its shelf gate. The calibration
-is untouched, so the meter keeps its accuracy.
+The other way round, 0.2.5 and earlier can't read this record: their
+128-byte scan does not find a 256-byte record, so they start from defaults.
+0.2.6-rc1 can read its preferences: the 256-byte slot is the same, and the
+older reader skips the shelves because the card is shorter than its shelf
+gate.
+
+**All of this only matters if the record is still there.** Every install
+clears the settings, the log and the saved readings
+([bootloader.md](bootloader.md), "What an update erases"). The calibration
+is untouched.
 [settings-record.md](settings-record.md) is the same ground in plain
 language, for anyone who does not read the code.
 

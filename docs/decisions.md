@@ -22,7 +22,7 @@ every meter's existing preferences would need a migration and the boot would
 carry a third layout. Shrinking the card in place needs neither: an older
 232-byte record still loads, and the previous 0.2.6-rc1 firmware can still
 read this card's 56 preference bytes (its shelf read is gated on a length
-this card does not reach), so going back a version keeps the preferences.
+this card does not reach). An install clears the card, though (`install.md`).
 
 **Cost.** A function has four own numbers rather than eight (88 bytes less
 RAM). An older 232-byte card's bytes 56..143 are read as the new shelves and
