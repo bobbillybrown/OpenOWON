@@ -143,6 +143,7 @@ void app_select(app_t *a, meas_fn_t fn)
         a->fn = fn;
         a->rel = false;
         a->ah_holding = false;                  /* a held reading belongs to one function */
+        a->ah_none = true;
         if (a->math == MATH_DBM && fn != MEAS_DCV && fn != MEAS_ACV) a->math = MATH_OFF;
         stats_reset(a);
         graph_reset(a);
@@ -616,6 +617,7 @@ APP_COLD void app_key(app_t *a, app_key_t k)
     case KEY_RUNSTOP:                    /* Run -> Hold -> Auto-hold (B15) -> Run */
         if (!a->hold && !a->autohold) {
             a->hold = true;
+            a->ah_none = !a->have;
             a->ah_value = a->value; a->ah_range = a->range[a->fn]; a->ah_over = a->overload;
         }
         else if (a->hold) { a->hold = false; a->autohold = true; a->ah_holding = false; }
@@ -1762,8 +1764,9 @@ void app_build_view(app_t *a)
     int r = a->range[a->fn];
     int sr = r;
     double d = displayed(a);
-    bool over = a->overload;
-    if (a->hold || (a->autohold && a->ah_holding)) {          /* B15: the held reading */
+    bool none = a->hold && a->ah_none;           /* HOLD on "-----" stays "-----" */
+    bool over = a->overload && !none;
+    if ((a->hold && !none) || (a->autohold && a->ah_holding)) {          /* B15: the held reading */
         sr = a->ah_range;
         d = rel_volts(a) ? a->ah_value - a->rel_value : a->ah_value;
         over = a->hold && a->ah_over;   /* auto-hold never takes an overload */
@@ -1789,7 +1792,7 @@ void app_build_view(app_t *a)
     if (rel_volts(a) && !over) a->rel_code = (int8_t)(code = rel_code(a, code, shown));   /* fit the difference */
     else if (!rel_volts(a)) a->rel_code = -1;
 
-    if (!a->have && !(a->hold || (a->autohold && a->ah_holding)))   /* a held reading outlives a ranging restart */
+    if (none || (!a->have && !(a->hold || (a->autohold && a->ah_holding))))   /* a held reading outlives a ranging restart */
         snprintf(v->reading, sizeof v->reading, "-----");
     else {
         /* Issue #24 (EEVblog #341): HI-RES, one digit more in DC volts, 5 V

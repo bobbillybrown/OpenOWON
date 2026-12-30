@@ -2851,6 +2851,72 @@ static void test_clock_calendar(void)
     TEST_ASSERT_EQUAL_STRING("2026-11-15T03:12:45", b);
 }
 
+/* HOLD holds only what was on the display: pressed on "-----", while
+ * autoranging looks for the range, it stays "-----", not the reading from
+ * before. */
+static void test_hold_on_no_reading_holds_none(void)
+{
+    app_select(&app, MEAS_ACV);
+    w->acv = 0.0;
+    sim_board_run(&app, 4000);
+    READS("LOW");
+    w->acv = 230.0;
+    sim_board_run(&app, 500);
+    READS("-----");
+    app_key(&app, KEY_RUNSTOP);                       /* HOLD */
+    for (int i = 0; i < 100; i++) {
+        sim_board_run(&app, 50);
+        READS("-----");
+        TEST_ASSERT_FALSE(app.view.overload);
+        TEST_ASSERT_EQUAL_STRING("-----", ask("MEAS:SHOW?", 5));
+    }
+    TEST_ASSERT_DOUBLE_WITHIN(1.0, 230.0, atof(ask("MEAS?", 5)));
+    app_key(&app, KEY_RUNSTOP);                       /* auto-hold */
+    sim_board_run(&app, 8000);
+    READS("230.00");
+    app_key(&app, KEY_RUNSTOP);                       /* run */
+    sim_board_run(&app, 1000);
+    app_key(&app, KEY_RUNSTOP);                       /* HOLD on a reading */
+    w->acv = 0.0;
+    sim_board_run(&app, 5000);
+    READS("230.00");
+}
+
+/* A function change in HOLD: "-----", not the old function's number in the
+ * new unit, nor its overload. A range change keeps the held reading. */
+static void test_hold_function_change_holds_none(void)
+{
+    w->dcv = 1.0;
+    w->ohm = 47e3;
+    sim_board_run(&app, 3000);
+    app_key(&app, KEY_RUNSTOP);
+    ask("CONF:VOLT:DC 50", 3000);
+    READS("1.0000");
+    app_key(&app, KEY_DOWN);
+    sim_board_run(&app, 3000);
+    READS("1.0000");
+    app_key(&app, KEY_OHM);
+    sim_board_run(&app, 5000);
+    TEST_ASSERT_TRUE(app.hold);
+    READS("-----");
+    TEST_ASSERT_EQUAL_STRING("-----", ask("MEAS:SHOW?", 5));
+    app_key(&app, KEY_V);                             /* and back */
+    sim_board_run(&app, 5000);
+    READS("-----");
+
+    setUp();
+    app_key(&app, KEY_OHM);
+    w->ohm = 1e12;                                    /* open leads */
+    w->dcv = 1.0;
+    sim_board_run(&app, 5000);
+    READS("overload");
+    app_key(&app, KEY_RUNSTOP);
+    app_key(&app, KEY_V);
+    sim_board_run(&app, 5000);
+    READS("-----");
+    TEST_ASSERT_FALSE(app.view.overload);
+}
+
 /* B33: the clock is set over SCPI, survives a reboot (the RTC's cell), and
  * stamps recordings: LOG:TIME? and the browse cursor show clock time. */
 static void test_clock_and_recording_timestamps(void)
@@ -6457,6 +6523,8 @@ int main(void)
     RUN_TEST(test_meas_show_held_overload_dual_swapped);
     RUN_TEST(test_meas_show_power_live_in_hold);
     RUN_TEST(test_clock_and_recording_timestamps);
+    RUN_TEST(test_hold_on_no_reading_holds_none);
+    RUN_TEST(test_hold_function_change_holds_none);
     RUN_TEST(test_hunt_overshoot_goes_back_up_one);
     RUN_TEST(test_autorange_guard_waits_after_an_overload);
     RUN_TEST(test_autorange_guard_needs_two_low_samples);

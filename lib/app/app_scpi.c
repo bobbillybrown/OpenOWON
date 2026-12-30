@@ -339,6 +339,7 @@ static void h_meas_show(scpi_t *s, const scpi_call_t *c)
     need_query(s, c, true);
     if (!c->query) return;
     app_t *a = APP(s);
+    if (a->hold && a->ah_none && !a->power) { scpi_reply(s, "-----"); return; }   /* the watts stay live */
     const app_view_t *vw = &a->view;
     /* HOLD and auto-hold: the held reading, whatever the leads are on now.
      * Not in power mode: the watts stay live. */
