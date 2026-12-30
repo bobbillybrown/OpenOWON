@@ -2348,6 +2348,97 @@ static void test_hold_keeps_an_overload(void)
     TEST_ASSERT_FALSE(app.view.overload);
 }
 
+/* MEAS:SHOW? answers the display while it holds, in HOLD and in auto-hold:
+ * the held value on its own range, not padded to the live one, and also
+ * while the live reading is an overload or missing. MEAS? is live. */
+static void test_meas_show_answers_the_held_reading(void)
+{
+    for (int presses = 1; presses <= 2; presses++) {  /* HOLD, auto-hold */
+        setUp();
+        app_key(&app, KEY_OHM);
+        w->ohm = 1000.0;
+        sim_board_run(&app, 5000);
+        for (int i = 0; i < presses; i++) app_key(&app, KEY_RUNSTOP);
+        sim_board_run(&app, 5000);
+        TEST_ASSERT_EQUAL_STRING("1.0000K\xa6\xb8", ask("MEAS:SHOW?", 5));
+        w->ohm = 1e12;                                /* open: up the ranges, then an overload */
+        for (int i = 0; i < 200; i++) {
+            sim_board_run(&app, 20);
+            TEST_ASSERT_EQUAL_STRING("1.0000K\xa6\xb8", ask("MEAS:SHOW?", 5));
+        }
+        TEST_ASSERT_EQUAL_STRING("1E+9", ask("MEAS?", 5));
+    }
+    setUp();                                          /* a held LOW in dBm: stock's 0 V, as ever */
+    app_select(&app, MEAS_ACV);
+    w->acv = 0.0;
+    ask("CALC:FUNC DBM", 3000);
+    READS("LOW");
+    char low[32];
+    snprintf(low, sizeof low, "%s", ask("MEAS:SHOW?", 5));
+    app_key(&app, KEY_RUNSTOP);
+    w->acv = 1.0;
+    sim_board_run(&app, 3000);
+    READS("LOW");
+    TEST_ASSERT_EQUAL_STRING(low, ask("MEAS:SHOW?", 5));
+
+    setUp();                                          /* a LOW held on 500 mV, 1 V live: the held range's digits */
+    app_select(&app, MEAS_ACV);
+    w->acv = 0.0;
+    sim_board_run(&app, 4000);
+    app_key(&app, KEY_RUNSTOP);
+    w->acv = 1.0;
+    sim_board_run(&app, 3000);
+    READS("LOW");
+    TEST_ASSERT_GREATER_THAN_INT(app.ah_range, app.range[MEAS_ACV]);
+    TEST_ASSERT_EQUAL_STRING("000.00mVAC", ask("MEAS:SHOW?", 5));
+}
+
+/* Dual display swapped: the big digits are the frequency, and an overload of
+ * the main reading is held in the line below. */
+static void test_meas_show_held_overload_dual_swapped(void)
+{
+    ask("CONF:VOLT:AC 0.5", 1500);
+    w->acv = 0.7;
+    w->freq = 50.0;
+    app_key(&app, KEY_DUAL);
+    app_key(&app, KEY_F1);
+    app_key(&app, KEY_DUAL);                          /* swap */
+    sim_board_run(&app, 4000);
+    TEST_ASSERT_TRUE(app.dual_swapped);
+    TEST_ASSERT_EQUAL_STRING("overload", ask("MEAS:SHOW?", 5));
+    app_key(&app, KEY_RUNSTOP);
+    w->acv = 0.1;
+    sim_board_run(&app, 4000);
+    TEST_ASSERT_FALSE(app.overload);
+    TEST_ASSERT_NOT_NULL(strstr(app.view.sub, "overload"));
+    TEST_ASSERT_EQUAL_STRING("overload", ask("MEAS:SHOW?", 5));
+}
+
+/* Power mode: the watts stay live in HOLD, and so does MEAS:SHOW?: the same
+ * answer as without HOLD, padding included. */
+static void test_meas_show_power_live_in_hold(void)
+{
+    app_key(&app, KEY_I);
+    w->dci = 0.02; w->dcv = 12.0;
+    sim_board_run(&app, 3000);
+    app_key(&app, KEY_DUAL);
+    sim_board_run(&app, 50);
+    app_key(&app, KEY_F3);
+    TEST_ASSERT_TRUE(app.power);
+    sim_board_run(&app, 10000);
+    app_key(&app, KEY_RUNSTOP);
+    w->dci = 0.5;                                     /* another current range */
+    sim_board_run(&app, 10000);
+    TEST_ASSERT_GREATER_THAN_INT(app.ah_range, app.range[MEAS_DCI]);
+    char held[48];
+    snprintf(held, sizeof held, "%s", ask("MEAS:SHOW?", 5));
+    app_key(&app, KEY_RUNSTOP);
+    app_key(&app, KEY_RUNSTOP);                       /* run */
+    sim_board_run(&app, 5000);
+    TEST_ASSERT_FALSE(app.hold);
+    TEST_ASSERT_EQUAL_STRING(ask("MEAS:SHOW?", 5), held);
+}
+
 /* A board with rows for only some ranges (the meter's capacitance: 2-4):
  * selecting, autoranging and the range keys stay inside them. */
 static bool cap_2_to_4(meas_fn_t fn, int r) { return fn != MEAS_CAP || (r >= 2 && r <= 4); }
@@ -6362,6 +6453,9 @@ int main(void)
     RUN_TEST(test_hold_live_ranging);
     RUN_TEST(test_hold_power_keeps_ranging);
     RUN_TEST(test_hold_keeps_an_overload);
+    RUN_TEST(test_meas_show_answers_the_held_reading);
+    RUN_TEST(test_meas_show_held_overload_dual_swapped);
+    RUN_TEST(test_meas_show_power_live_in_hold);
     RUN_TEST(test_clock_and_recording_timestamps);
     RUN_TEST(test_hunt_overshoot_goes_back_up_one);
     RUN_TEST(test_autorange_guard_waits_after_an_overload);

@@ -440,6 +440,7 @@ void app_render(app_t *a);                 /* draw + push changed bands to the p
 void app_scpi_init(app_t *a);
 /* The value MEAS? reports: SI (or C/F/K, or dB/dBm in that math mode). */
 bool app_measurement(const app_t *a, double *v);
+double app_db_of(const app_t *a, double volts);          /* volts as MATH shows them: dBm or dB */
 /* FUNC? names without quotes: "VOLT", "VOLT AC", "RES", ... */
 const char *app_scpi_fn_name(meas_fn_t fn);
 /* RANGE? reply text, in stock's exact form ("5 V", "5 K\u03a9", "500 uA", "Hz"). */

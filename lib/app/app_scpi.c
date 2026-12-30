@@ -339,16 +339,18 @@ static void h_meas_show(scpi_t *s, const scpi_call_t *c)
     need_query(s, c, true);
     if (!c->query) return;
     app_t *a = APP(s);
-    if (!a->have) { scpi_reply(s, "-----"); return; }
-    if (a->overload || a->view.overload) { scpi_reply(s, "overload"); return; }   /* now, or held */
-    double v;
-    app_measurement(a, &v);
     const app_view_t *vw = &a->view;
+    /* HOLD and auto-hold: the held reading, whatever the leads are on now.
+     * Not in power mode: the watts stay live. */
+    bool held = !a->power && (a->hold || (a->autohold && a->ah_holding));
+    if (held ? !strcmp(vw->reading, "-----") : !a->have) { scpi_reply(s, "-----"); return; }
+    if (held ? a->hold && a->ah_over : a->overload) { scpi_reply(s, "overload"); return; }
+    int r = held ? a->ah_range : a->range[a->fn];
     if (a->math == MATH_DBM && (a->fn == MEAS_DCV || a->fn == MEAS_ACV)) {
         /* the big digits (issue #28); LOW is stock's 0 V, the floor's -90 dBm */
         if (vw->low || !vw->reading[0]) {
             char b[32];
-            fmt_fixed(b, sizeof b, v, 2, -1);
+            fmt_fixed(b, sizeof b, app_db_of(a, vw->low ? 0.0 : a->value), 2, -1);
             scpi_replyf(s, "%s%s", b, vw->unit);
         }
         else scpi_replyf(s, "%s%s", vw->reading, vw->unit);
@@ -357,13 +359,13 @@ static void h_meas_show(scpi_t *s, const scpi_call_t *c)
     const char *num = vw->reading;
     char zero[24];
     if (vw->low) {                       /* issue #71: the display says LOW; stock's 0 here */
-        readout_value(zero, sizeof zero, a->fn, a->range[a->fn], 0.0, false);
+        readout_value(zero, sizeof zero, a->fn, r, 0.0, false);
         num = zero;
     }
     char out[64];
     /* Stock pads the integer part to the range's width: "000.00" on 500 mV.
      * With REL, the range the difference is shown on (as the display). */
-    int r = a->range[a->fn], pad = 0;
+    int pad = 0;
     if (a->rel && a->rel_code >= 0) r = a->rel_code;
     int neg = num[0] == '-';
     if (readout_autoranges(a->fn)) {

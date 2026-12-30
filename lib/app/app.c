@@ -664,7 +664,7 @@ static bool db_on(const app_t *a)
 }
 
 /* REL subtracts from the reading itself. Not in dBm or dB (issue #29): there
- * REL works on the dB figure (db_of), and the volts stay as measured. */
+ * REL works on the dB figure (app_db_of), and the volts stay as measured. */
 static bool rel_volts(const app_t *a)
 {
     return a->rel && !db_on(a);
@@ -679,7 +679,7 @@ static double displayed(const app_t *a)
  * the dB reference; with REL on, dB against the level REL was pressed at
  * (rel_value, volts: 0.00 dB there, +6.02 dB at twice the voltage; issue
  * #29). meas_dbm floors the power, so never -inf. */
-static double db_of(const app_t *a, double volts)
+double app_db_of(const app_t *a, double volts)
 {
     double rr = meas_dbm_rref[a->rref_idx];
     if (a->rel) return meas_dbm(volts, rr) - meas_dbm(a->rel_value, rr);
@@ -719,7 +719,7 @@ bool app_measurement(const app_t *a, double *out)
         v = meas_temp_unit(v, a->temp_unit);
     else if (a->fn == MEAS_FREQ && a->period)
         v = v != 0.0 ? 1.0 / v : 0.0;
-    if (db_on(a)) v = db_of(a, v);
+    if (db_on(a)) v = app_db_of(a, v);
     *out = v;
     return true;
 }
@@ -1265,7 +1265,7 @@ static void update(app_t *a)
             a->st_sum += v;
             a->st_n++;
         }
-        if (db_on(a)) v = db_of(a, v);   /* issue #28: the graph in dBm or dB, as shown */
+        if (db_on(a)) v = app_db_of(a, v);   /* issue #28: the graph in dBm or dB, as shown */
         if (a->power) {                  /* B21: the graph follows the power */
             if (!a->pw_have) goto traced;
             v = a->pw_w;
@@ -1848,7 +1848,7 @@ void app_build_view(app_t *a)
             snprintf(v->sub, sizeof v->sub, "%sREF %s dBm", vt, db);
         }
         else snprintf(v->sub, sizeof v->sub, "%sREF %u " "\xCE\xA9", vt, meas_dbm_rref[a->rref_idx]);
-        if (vt[0] && !low) fmt_fixed(v->reading, sizeof v->reading, no_minus_zero(db_of(a, shown)), 2, -1);
+        if (vt[0] && !low) fmt_fixed(v->reading, sizeof v->reading, no_minus_zero(app_db_of(a, shown)), 2, -1);
         snprintf(v->unit, sizeof v->unit, "%s", a->db_mode || a->rel ? "dB" : "dBm");
         v->hires = false;
         v->bar = false;                                          /* a bar of volts under dB: no */

@@ -257,7 +257,8 @@ a steady reading, turns red when it holds, and flashes green for one
 reading as it takes each new one.
 
 Only the display holds: the graph, statistics, recording and `MEAS?` over
-the serial port keep reading live. Continuity is never held. RUN/STOP is
+the serial port keep reading live; `MEAS:SHOW?` answers what the display
+shows, held or not. Continuity is never held. RUN/STOP is
 still the manual hold: one press holds, a second switches to auto-hold, a third returns to running.
 
 ## Dual display
