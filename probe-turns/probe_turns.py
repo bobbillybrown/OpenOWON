@@ -52,7 +52,8 @@ def open_meter(name):
 
     def ask(question):
         for _ in range(5):
-            port.reset_input_buffer()
+            while port.in_waiting:        # whole lines, or the end of a status line looks like an answer
+                port.readline()
             port.write(question.encode() + b'\n')
             end = time.monotonic() + 1
             while time.monotonic() < end:
