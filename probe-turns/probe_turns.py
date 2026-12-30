@@ -51,12 +51,15 @@ def open_meter(name):
     port = serial.Serial(name, 115200, timeout=1)
 
     def ask(question):
-        port.reset_input_buffer()
-        port.write(question.encode() + b'\n')
-        while True:
-            answer = port.readline().decode(errors='replace').strip()
-            if '=' not in answer:       # skips the status line the meter sends every second
-                return answer
+        for _ in range(5):
+            port.reset_input_buffer()
+            port.write(question.encode() + b'\n')
+            end = time.monotonic() + 1
+            while time.monotonic() < end:
+                answer = port.readline().decode(errors='replace').strip()
+                if answer and '=' not in answer:       # skips the status line the meter sends every second
+                    return answer
+        sys.exit('The meter does not answer.')
     return ask
 
 
