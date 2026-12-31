@@ -1,0 +1,6 @@
+main:
+r6 = 1: the Link says Done, 1438 of 124336 bytes wrong, the bootloader starts the firmware
+r6 = 536919904: the Link says Done, 0 of 124336 bytes wrong, the bootloader starts the firmware
+pr:
+r6 = 1: the Link says Done, 0 of 124336 bytes wrong, the bootloader starts the firmware
+r6 = 536919904: the Link says Done, 0 of 124336 bytes wrong, the bootloader starts the firmware

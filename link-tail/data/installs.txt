@@ -1,0 +1,10 @@
+main:
+r6 = 1: the Link says Done, 1438 of 124336 bytes wrong
+r6 = 10: the Link says Done, 0 of 124336 bytes wrong
+r6 = 1236: the Link says Done, 0 of 124336 bytes wrong
+r6 = 536919904: the Link says Done, 0 of 124336 bytes wrong
+pr:
+r6 = 1: the Link says Done, 0 of 124336 bytes wrong
+r6 = 10: the Link says Done, 0 of 124336 bytes wrong
+r6 = 1236: the Link says Done, 0 of 124336 bytes wrong
+r6 = 536919904: the Link says Done, 0 of 124336 bytes wrong

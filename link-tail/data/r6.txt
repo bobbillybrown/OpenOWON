@@ -1,0 +1,15 @@
+OpenOWON-0.2.0-xdm1241.bin: r6 was last set at 0x08013084
+    20 of 20: r6 = 10
+OpenOWON-0.2.2-xdm1241.bin: r6 was last set at 0x080138B8
+    20 of 20: r6 = 10
+OpenOWON-0.2.3-xdm1241.bin: r6 was last set at 0x08013830
+    20 of 20: r6 = 10
+OpenOWON-0.2.4-xdm1241.bin: r6 was last set at 0x0800A106
+     8 of 20: r6 = 1236
+    12 of 20: r6 = 1237
+OpenOWON-0.2.5-xdm1241.bin: r6 was last set at 0x0800A736
+    20 of 20: r6 = 536919904
+OpenOWON-0.2.6-rc1-xdm1241.bin: r6 was last set at 0x0800D088
+    20 of 20: r6 = 1   <- the last pack ends after one byte
+OpenOWON-0.2.6-rc2-xdm1241.bin: r6 was last set at 0x0800D022
+    20 of 20: r6 = 1   <- the last pack ends after one byte
