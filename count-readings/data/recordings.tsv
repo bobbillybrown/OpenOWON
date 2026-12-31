@@ -1,0 +1,17 @@
+leads	screen	firmware	seconds	stored	readings in
+generator	record	main	130.0	7649	130s-record-main.tsv
+generator	record	pr	130.0	9571	130s-record-pr.tsv
+generator	measuring	main	130.0	9444	130s-measuring-main.tsv
+generator	measuring	pr	130.0	9473	130s-measuring-pr.tsv
+joined	measuring	main	60.1	4320	
+joined	record	main	60.1	3154	60s-record-joined-main.tsv
+joined	measuring	pr	60.0	4357	
+joined	record	pr	60.1	4399	60s-record-joined-pr.tsv
+open	measuring	main	60.1	4180	
+open	record	main	60.1	3122	60s-record-open-main.tsv
+open	measuring	pr	60.1	4354	
+open	record	pr	60.1	4413	60s-record-open-pr.tsv
+open	record	pr with #96	130.0	9773	
+open	record	pr with #96	130.0	9744	
+open	record	pr with #96	130.0	9747	
+open	measuring	pr with #96	130.0	9767	

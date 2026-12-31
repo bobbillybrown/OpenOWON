@@ -1,0 +1,35 @@
+== main, leads joined
+OpenOWON-0.2.6-rc1
+This replaces the recording in the meter (3104 readings). Enter: go on. Ctrl-C: stop. How long does a reading take? 20 s ... 13.29 ms (fit 0.55)
+Measuring screen open, 60 s ... 4320 readings in 60.1 s
+Record screen open, 60 s ... 3154 readings in 60.1 s
+Record screen against measuring screen: -27 % readings
+Lost: 4.4 % with the measuring screen, 30.2 % with the record screen
+A reading takes 13.29 ms: my meter with a 4.9152 MHz front end
+
+== pr, leads joined
+OpenOWON-0.2.6-rc1
+This replaces the recording in the meter (0 readings). Enter: go on. Ctrl-C: stop. How long does a reading take? 20 s ... 13.29 ms (fit 0.57)
+Measuring screen open, 60 s ... 4357 readings in 60.0 s
+Record screen open, 60 s ... 4399 readings in 60.1 s
+Record screen against measuring screen: +1 % readings
+Lost: 3.6 % with the measuring screen, 2.7 % with the record screen
+A reading takes 13.29 ms: my meter with a 4.9152 MHz front end
+
+== main, leads open
+OpenOWON-0.2.6-rc1
+This replaces the recording in the meter (3154 readings). Enter: go on. Ctrl-C: stop. How long does a reading take? 20 s ... 13.29 ms (fit 0.57)
+Measuring screen open, 60 s ... 4180 readings in 60.1 s
+Record screen open, 60 s ... 3122 readings in 60.1 s
+Record screen against measuring screen: -25 % readings
+Lost: 7.5 % with the measuring screen, 30.9 % with the record screen
+A reading takes 13.29 ms: my meter with a 4.9152 MHz front end
+
+== pr, leads open
+OpenOWON-0.2.6-rc1
+This replaces the recording in the meter (4399 readings). Enter: go on. Ctrl-C: stop. How long does a reading take? 20 s ... 13.29 ms (fit 0.59)
+Measuring screen open, 60 s ... 4354 readings in 60.1 s
+Record screen open, 60 s ... 4413 readings in 60.1 s
+Record screen against measuring screen: +1 % readings
+Lost: 3.7 % with the measuring screen, 2.4 % with the record screen
+A reading takes 13.29 ms: my meter with a 4.9152 MHz front end

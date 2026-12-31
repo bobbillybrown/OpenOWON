@@ -49,3 +49,18 @@ XDM1241 with OpenOWON 0.2.6-rc1 (main), one run of the script for each input. A 
 | nothing connected | record | 3,122, 30.9 % lost | 4,413, 2.4 % lost |
 
 A relay connected the leads, through 100 Ω or less.
+
+## The readings
+
+`data/` has the readings behind the tables here and in [#98](https://github.com/halucinatedhex/OpenOWON/pull/98), in volts, one line a reading. The meter stores no times with them. `main` and `pr` are 0.2.6-rc1 without and with the change.
+
+- `130s-*.tsv`: the four recordings of 130 s with a voltage from a generator. Main's input had five steps. The pull request's was steady, with one short step near the end.
+- `60s-record-*.tsv`: the recordings `count_readings.py` made with the record screen open, with the leads joined and open.
+- `recordings.tsv`: all recordings, how long they took and how many readings the meter said it stored.
+- `script-output.txt`: what the script printed.
+
+The script's second recording replaces the first, so with the measuring screen open I only have the count for the 60 s. The same goes for the four recordings with #96. How long the record screen takes to draw is not in these files.
+
+    python3 recount.py
+
+It counts the lines of every file and compares them with the meter's own count. The time is rounded to 0.1 s in `recordings.tsv`, so for the 60 s the percentages can differ by 0.1 from the table above.
