@@ -1,0 +1,91 @@
+openowon	firmware	group	queries	asked	unanswered
+0.2.6-rc1	main	table	nothing else going on, every 10 ms	12000	0
+0.2.6-rc1	main	table	settings changed, every 10 ms	44160	56
+0.2.6-rc1	main	table	settings changed, one at a time	86146	20
+0.2.6-rc1	main	table	recording, every 10 ms	15000	51
+0.2.6-rc1	main	table	recording, one at a time	108832	82
+0.2.6-rc1	main	table	150 at once	6000	0
+0.2.6-rc1	main	table	500 at once	5000	627
+0.2.6-rc1	main	table	after a wrong baud rate	800	0
+0.2.6-rc1	main	table	Link mode, every 10 ms	6000	0
+0.2.6-rc1	pr	table	nothing else going on, every 10 ms	12000	0
+0.2.6-rc1	pr	table	settings changed, every 10 ms	44160	0
+0.2.6-rc1	pr	table	settings changed, one at a time	88888	0
+0.2.6-rc1	pr	table	recording, every 10 ms	15000	0
+0.2.6-rc1	pr	table	recording, one at a time	121996	0
+0.2.6-rc1	pr	table	150 at once	6000	0
+0.2.6-rc1	pr	table	500 at once	5000	0
+0.2.6-rc1	pr	table	after a wrong baud rate	800	0
+0.2.6-rc1	pr	table	Link mode, every 10 ms	6000	0
+0.2.6-rc1	pr	final	nothing else going on, every 10 ms	6000	0
+0.2.6-rc1	pr	final	nothing else going on, one at a time	6071	0
+0.2.6-rc1	pr	final	150 at once	1500	0
+0.2.6-rc1	pr	final	Link mode, every 10 ms	2000	0
+0.2.6-rc1	pr	final	recording, every 10 ms	15000	0
+0.2.6-rc1	main	screens	500 at once, number screen	500	59
+0.2.6-rc1	main	screens	500 at once, number screen	500	62
+0.2.6-rc1	main	screens	500 at once, number screen	500	60
+0.2.6-rc1	main	screens	500 at once, number screen	500	60
+0.2.6-rc1	main	screens	500 at once, number screen	500	67
+0.2.6-rc1	main	screens	500 at once, number screen	500	61
+0.2.6-rc1	main	screens	500 at once, number screen	500	63
+0.2.6-rc1	main	screens	500 at once, number screen	500	62
+0.2.6-rc1	main	screens	500 at once, number screen	500	61
+0.2.6-rc1	main	screens	500 at once, number screen	500	62
+0.2.6-rc1	main	screens	150 at once, trend screen	1500	0
+0.2.6-rc1	main	screens	500 at once, trend screen	500	213
+0.2.6-rc1	main	screens	500 at once, trend screen	500	162
+0.2.6-rc1	main	screens	500 at once, trend screen	500	216
+0.2.6-rc1	main	screens	500 at once, trend screen	500	143
+0.2.6-rc1	main	screens	500 at once, trend screen	500	76
+0.2.6-rc1	main	screens	500 at once, trend screen	500	189
+0.2.6-rc1	main	screens	500 at once, trend screen	500	121
+0.2.6-rc1	main	screens	500 at once, trend screen	500	165
+0.2.6-rc1	main	screens	500 at once, trend screen	500	195
+0.2.6-rc1	main	screens	500 at once, trend screen	500	194
+0.2.6-rc1	main	screens	every 10 ms, trend screen	6000	0
+0.2.6-rc1	pr	screens	500 at once, number screen	500	0
+0.2.6-rc1	pr	screens	500 at once, number screen	500	0
+0.2.6-rc1	pr	screens	500 at once, number screen	500	0
+0.2.6-rc1	pr	screens	500 at once, number screen	500	0
+0.2.6-rc1	pr	screens	500 at once, number screen	500	0
+0.2.6-rc1	pr	screens	500 at once, number screen	500	0
+0.2.6-rc1	pr	screens	500 at once, number screen	500	0
+0.2.6-rc1	pr	screens	500 at once, number screen	500	0
+0.2.6-rc1	pr	screens	500 at once, number screen	500	0
+0.2.6-rc1	pr	screens	500 at once, number screen	500	0
+0.2.6-rc1	pr	screens	150 at once, trend screen	1500	0
+0.2.6-rc1	pr	screens	500 at once, trend screen	500	343
+0.2.6-rc1	pr	screens	500 at once, trend screen	500	0
+0.2.6-rc1	pr	screens	500 at once, trend screen	500	0
+0.2.6-rc1	pr	screens	500 at once, trend screen	500	0
+0.2.6-rc1	pr	screens	500 at once, trend screen	500	0
+0.2.6-rc1	pr	screens	500 at once, trend screen	500	0
+0.2.6-rc1	pr	screens	500 at once, trend screen	500	0
+0.2.6-rc1	pr	screens	500 at once, trend screen	500	342
+0.2.6-rc1	pr	screens	500 at once, trend screen	500	342
+0.2.6-rc1	pr	screens	500 at once, trend screen	500	342
+0.2.6-rc1	pr	screens	every 10 ms, trend screen	6000	0
+0.2.5	main	link	Link mode, every 10 ms	30000	0
+0.2.5	main	link	Link mode, every 10 ms	30000	0
+0.2.5	main	link	Link mode, every 10 ms	30000	0
+0.2.5	main	link	Link mode, every 10 ms	30000	0
+0.2.5	main	link	Link mode, every 10 ms	6000	0
+0.2.5	pr	link	Link mode, every 10 ms	6000	0
+0.2.5	pr	link	Link mode, every 10 ms	6000	0
+0.2.5	pr	link	Link mode, every 10 ms	6000	0
+0.2.5	pr	link	Link mode, every 10 ms	6000	0
+0.2.5	pr	link	Link mode, every 10 ms	6000	0
+0.2.5	pr	link	Link mode, every 10 ms	6000	0
+0.2.5	pr	link	Link mode, every 10 ms	6000	0
+0.2.5	pr	link	Link mode, every 10 ms	6000	0
+0.2.5	pr	link	Link mode, every 10 ms	6000	0
+0.2.5	pr	link	Link mode, every 10 ms	6000	0
+0.2.5	pr	link	Link mode, every 10 ms	30000	0
+0.2.5	pr	link	Link mode, every 10 ms	30000	0
+0.2.5	pr	link	Link mode, every 10 ms	30000	0
+0.2.5	pr	link	Link mode, every 10 ms	30000	0
+0.2.5	pr	link	Link mode, every 10 ms	6000	2
+0.2.5	pr	link	Link mode, every 10 ms	2000	0
+0.2.5	pr	link	Link mode, every 10 ms	2000	0
+0.2.6-rc1	pr	link	Link mode, every 10 ms	2000	0

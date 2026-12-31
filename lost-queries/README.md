@@ -32,3 +32,17 @@ XDM1241 with OpenOWON 0.2.6-rc1: two runs of the script on main, one with the PR
 |---|---|---|
 | Main | 0 of 6,000 lost, twice | 38 and 51 of 12,000 lost |
 | With the serial PR | 0 of 6,000 lost | 0 of 12,000 lost |
+
+## The counts
+
+`data/` has the counts behind the tables here and in [#101](https://github.com/halucinatedhex/OpenOWON/pull/101). `main` and `pr` are 0.2.6-rc1 without and with the change, where `counts.tsv` doesn't say 0.2.5.
+
+- `seconds-main-1.tsv`, `seconds-main-2.tsv`, `seconds-pr.tsv`: the three runs of the script, second by second: queries sent, answers, and how many were lost so far.
+- `counts.tsv`: the longer runs of the pull request, how many queries I sent and how many got no answer. `table` is its table, `final` the repeat with the final code, `screens` long pastes on the number and the trend screen, `link` every run in Link mode that isn't in the others.
+- `moments.tsv`: when queries were lost in the runs of the table, in seconds from the start of that row's test. At most the first 60 of each row. One at a time, a query counts there when no answer came within 0.15 s, so one that was only late has a moment too.
+
+**The longer runs kept only these totals and moments,** not every query or every second, so they can be added up again but not counted from the single answers. The speed of the main loop is not in these files.
+
+    python3 recount.py
+
+It prints the table of the pull request, the other counts in its text, and the three runs of the script.
