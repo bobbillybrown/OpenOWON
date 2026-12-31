@@ -16,7 +16,7 @@ def stored_a_second(firmware, start, end):
 
 R = {(f, name): (float(seconds), int(n)) for f, name, _, seconds, n in rows('recordings')}
 NEXT, AGAIN = 'after a full one', 'stopped and started again'
-print('| | main | this PR |\n|---|---|---|')
+print('| | main | #106 |\n|---|---|---|')
 print('| Stored in 20 s at 1 s, after a full recording |', *(f'{R[f, NEXT][1]:,} |' for f in FIRMWARE))
 print('| Stored in 10 s, stopped and started again |', *(f'{R[f, AGAIN][1]} |' for f in FIRMWARE))
 print('| Stored a second at 15 ms, before → after dimming |', *(f'{stored_a_second(f, 0, 55):.1f} → {stored_a_second(f, 63, 74):.1f} |' for f in FIRMWARE))

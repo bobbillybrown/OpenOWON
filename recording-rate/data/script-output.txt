@@ -1,0 +1,15 @@
+== main ==
+OpenOWON-0.2.6-rc2
+This replaces the recording in the meter (0 readings). Enter: go on. Ctrl-C: stop.
+Recording at 15 ms until the log is full, 2 to 4 minutes ... 10668 readings in 143 s
+The next recording, at 1 s ... 1506 readings in 20 s
+Stopped and started again ... 10 readings in 10 s
+The fault is there: about 20 readings were due after the full recording, not 1506.
+
+== #106 ==
+OpenOWON-0.2.6-rc2
+This replaces the recording in the meter (0 readings). Enter: go on. Ctrl-C: stop.
+Recording at 15 ms until the log is full, 2 to 4 minutes ... 10668 readings in 143 s
+The next recording, at 1 s ... 20 readings in 20 s
+Stopped and started again ... 10 readings in 10 s
+The fault is not there: the recording after the full one got one reading a second.
