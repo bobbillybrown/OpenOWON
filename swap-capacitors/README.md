@@ -12,7 +12,7 @@ You need one capacitor, 470 to 1570 µF.
 **Expected:** the first value is about right.
 **Actual:** in 5 of 24 tries it was far off, up to 3.7 times too high, and stayed for 2 to 3 seconds.
 
-A relay board connected the capacitor in these tries.
+A relay connected the capacitor in these tries.
 
 ## More often: swapping two capacitors
 
@@ -23,11 +23,11 @@ Capacitor A is 1000 µF, B is 10 to 47 µF, which reads 0 on this range. Take A 
     pip install pyserial
     python3 swap_caps.py PORT 20
 
-I have only run this with a relay board. To run it unattended, put your relay board's commands into `set_part()`.
+I have only run this with relays. To run it unattended, put your relays' commands into `set_part()`.
 
 ## My results
 
-XDM1241 with OpenOWON 0.2.6-rc1 (main), a relay board swapping 1000 µF for 10 and 47 µF in turns, 48 swaps: a value of neither in 17. `9.91E+37` in the log means the meter had no reading at that moment.
+XDM1241 with OpenOWON 0.2.6-rc1 (main), relays swapping 1000 µF for 10 and 47 µF in turns, 48 swaps: a value of neither in 17. `9.91E+37` in the log means the meter had no reading at that moment.
 
 ## The readings
 
