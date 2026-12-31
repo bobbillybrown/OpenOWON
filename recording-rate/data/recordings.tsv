@@ -1,0 +1,7 @@
+firmware	recording	interval	seconds	stored
+main	until the log is full	0.015	142.6	10668
+main	after a full one	1	20.12	1545
+main	stopped and started again	1	10.05	11
+pr	until the log is full	0.015	142.3	10668
+pr	after a full one	1	20.06	21
+pr	stopped and started again	1	10.05	11
