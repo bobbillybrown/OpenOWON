@@ -28,3 +28,17 @@ I have only run this with a relay board. To run it unattended, put your relay bo
 ## My results
 
 XDM1241 with OpenOWON 0.2.6-rc1 (main), a relay board swapping 1000 µF for 10 and 47 µF in turns, 48 swaps: a value of neither in 17. `9.91E+37` in the log means the meter had no reading at that moment.
+
+## The readings
+
+`data/` has every reading behind the two tables and the longer run in the pull request, `main` and `pr` ([the change](https://github.com/halucinatedhex/OpenOWON/pull/100)). Seconds count from the start of a run. The capacitances are the nominal ones: the 1000 µF reads about 1095.
+
+- `connected-*.tsv`: one capacitor at a time connected to open leads, eight times each.
+- `swapped-*.tsv`: 1000 µF swapped for 10 and 47 µF, 24 times each on 5 mF and 4 times each on auto.
+- `swaps-main-48.tsv`, `swaps-pr-300.tsv`: the longer runs with `swap_caps.py`.
+
+The longer runs can be counted again with
+
+    python3 recount.py data/swaps-main-48.tsv
+
+It lists each swap with a value of neither: 17 of 48 on main, 0 of 300 with the change.
